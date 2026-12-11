@@ -81,6 +81,8 @@ func main() {
 		}
 	}
 	core.CleanupOldFiles(appDir)
+	// The package a finished update downloaded is no longer needed.
+	_ = os.RemoveAll(filepath.Join(dataDir, "actualizacion"))
 	if *takeover {
 		// The version that started this one may still be closing and holding
 		// its own file; try again once it is gone.
