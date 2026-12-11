@@ -37,8 +37,8 @@ os.makedirs(WORK, exist_ok=True)
 failures = []
 
 
-def check(name, condition, detail=""):
-    print(("ok    " if condition else "FALLA ") + name + (("  -> " + str(detail)[:400]) if detail and not condition else ""), flush=True)
+def check(name, condition, detail=None):
+    print(("ok    " if condition else "FALLA ") + name + (("  -> " + str(detail)[:600]) if detail is not None and not condition else ""), flush=True)
     if not condition:
         failures.append(name)
 

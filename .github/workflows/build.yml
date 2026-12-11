@@ -95,7 +95,9 @@ jobs:
         if: runner.os == 'Windows'
         run: python -c "import shutil, sys; shutil.copytree(sys.base_prefix, sys.argv[1])" "$RUNNER_TEMP/rx/RunExecAi/runtime/python"
       - name: Prueba de punta a punta por la API
-        run: python tests/smoke.py --app "$RUNNER_TEMP/rx/RunExecAi" --work "$RUNNER_TEMP/trabajo" ${{ runner.os == 'Windows' && '--portable-python' || '' }}
+        # El aislamiento de comandos funciona en las máquinas Linux de GitHub y
+        # no en las de Windows; si eso cambia, la prueba lo dirá.
+        run: python tests/smoke.py --app "$RUNNER_TEMP/rx/RunExecAi" --work "$RUNNER_TEMP/trabajo" ${{ runner.os == 'Windows' && '--portable-python --expect-isolation no' || '--expect-isolation si' }}
       - name: Prueba de la interfaz en el navegador
         run: |
           rm -rf "$RUNNER_TEMP/rx/RunExecAi/data"

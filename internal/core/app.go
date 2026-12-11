@@ -721,7 +721,9 @@ func (a *App) ensureEngine(ctx context.Context) (*acp.Client, string, error) {
 	if err := WriteEngineConfig(filepath.Join(a.DataDir, "motor-config"), set, isolated); err != nil {
 		return nil, "", err
 	}
-	args := []string{"acp", "--lean"}
+	// RunExecAi is the permission authority: it wants every write and every
+	// command, also the ones the engine's sandbox would run without asking.
+	args := []string{"acp", "--lean", "--always-ask"}
 	if web {
 		args = append(args, "--enabled-tools", strings.Join(webTools, ","))
 	}
