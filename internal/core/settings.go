@@ -35,6 +35,7 @@ type Settings struct {
 	Theme           string          `json:"theme"`
 	TextSize        string          `json:"textSize"`
 	RuntimeDir      string          `json:"runtimeDir,omitempty"`
+	Isolation       string          `json:"isolation,omitempty"` // "" or auto: use the sandbox when it works; off: never
 	UpdateCheck     *bool           `json:"updateCheck,omitempty"`
 	Recent          []RecentProject `json:"recent"`
 }
@@ -208,7 +209,7 @@ type engineSandbox struct {
 // WriteEngineConfig writes Zero's configuration from RunExecAi's settings. The
 // engine's own sandbox is off: on Windows it stops every shell command from
 // running (also in unmodified Zero), so approval in RunExecAi is the control.
-func WriteEngineConfig(configHome string, set Settings) error {
+func WriteEngineConfig(configHome string, set Settings, sandbox bool) error {
 	key := strings.TrimSpace(set.APIKey)
 	if key == "" {
 		key = "no-key"
@@ -221,7 +222,7 @@ func WriteEngineConfig(configHome string, set Settings) error {
 			AuthHeaderValue: "Bearer " + key, Model: set.ModelName,
 		}},
 		MaxTurns: set.MaxSteps,
-		Sandbox:  engineSandbox{Enabled: false, AdditionalWriteRoots: set.ExtraDirs},
+		Sandbox:  engineSandbox{Enabled: sandbox, AdditionalWriteRoots: set.ExtraDirs},
 	}
 	return writeJSON(filepath.Join(configHome, "zero", "config.json"), cfg)
 }

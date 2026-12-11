@@ -50,6 +50,9 @@ type PendingPermission struct {
 	Inside       bool      `json:"inside"`
 	Outside      bool      `json:"outside"`
 	Query        string    `json:"query,omitempty"`
+	Isolated     bool      `json:"isolated"`             // commands run inside the sandbox
+	Escalation   string    `json:"escalation,omitempty"` // fuera or mas: asks to leave or widen it
+	Reason       string    `json:"reason,omitempty"`     // the agent's reason for that
 	CanSession   bool      `json:"canSession"`
 	SessionLabel string    `json:"sessionLabel,omitempty"`
 	Since        time.Time `json:"since"`
@@ -78,6 +81,10 @@ type App struct {
 
 	summaries   sync.WaitGroup
 	summarizing map[string]bool
+
+	isolation      IsolationState
+	isoDone        chan struct{}
+	engineIsolated bool // the running engine was started with its sandbox on
 
 	client       *acp.Client
 	acpSession   string
@@ -117,6 +124,7 @@ func NewApp(appDir, dataDir, version string) (*App, error) {
 	a.inv = DetectInventory(appDir, store.Get().RuntimeDir)
 	_ = os.WriteFile(filepath.Join(appDir, "INVENTARIO.md"), []byte(a.inv.Markdown()), 0o644)
 	go a.pump()
+	go a.CheckIsolation()
 	return a, nil
 }
 
@@ -206,6 +214,7 @@ type SettingsPatch struct {
 	TextSize        *string   `json:"textSize"`
 	RuntimeDir      *string   `json:"runtimeDir"`
 	UpdateCheck     *bool     `json:"updateCheck"`
+	Isolation       *string   `json:"isolation"`
 }
 
 // UpdateSettings saves changes. Anything the engine depends on restarts it
@@ -248,6 +257,9 @@ func (a *App) UpdateSettings(patch SettingsPatch) error {
 		if patch.UpdateCheck != nil {
 			value := *patch.UpdateCheck
 			s.UpdateCheck = &value
+		}
+		if patch.Isolation != nil && IsolationMode(*patch.Isolation) != IsolationMode(s.Isolation) {
+			s.Isolation, engineChanged = IsolationMode(*patch.Isolation), true
 		}
 		if patch.RuntimeDir != nil && *patch.RuntimeDir != s.RuntimeDir {
 			s.RuntimeDir, runtimeChanged = strings.TrimSpace(*patch.RuntimeDir), true
@@ -552,6 +564,7 @@ type permissionAsk struct {
 	isWrite, isExec       bool
 	inside                bool
 	outside               bool // a command that names a place outside the project
+	escalation, reason    string
 }
 
 // webTools are the engine's web search tools, offered only on request.
@@ -616,7 +629,7 @@ func isLetter(b byte) bool { return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 
 // policyLocked decides, without asking, when the level or a rule already
 // covers the action. It returns "" when the person has to decide.
 func (a *App) policyLocked(ask permissionAsk) (how string) {
-	covered := (ask.isWrite && ask.inside) || (ask.isExec && !ask.outside)
+	covered := (ask.isWrite && ask.inside) || (ask.isExec && !ask.outside && ask.escalation == "")
 	if !covered {
 		return ""
 	}
@@ -642,7 +655,7 @@ func (a *App) reconsiderPendingLocked() {
 		return
 	}
 	p := a.pending
-	ask := permissionAsk{tool: p.Tool, path: p.Path, cmd: p.Cmd, inside: p.Inside, outside: p.Outside,
+	ask := permissionAsk{tool: p.Tool, path: p.Path, cmd: p.Cmd, inside: p.Inside, outside: p.Outside, escalation: p.Escalation,
 		isWrite: p.Kind == "crear" || p.Kind == "cambiar", isExec: p.Kind == "ejecutar"}
 	if how := a.policyLocked(ask); how != "" {
 		select {
@@ -701,7 +714,11 @@ func (a *App) ensureEngine(ctx context.Context) (*acp.Client, string, error) {
 	web := a.web
 	a.mu.Unlock()
 
-	if err := WriteEngineConfig(filepath.Join(a.DataDir, "motor-config"), set); err != nil {
+	a.waitIsolation(ctx)
+	a.mu.Lock()
+	isolated := a.isolationActiveLocked()
+	a.mu.Unlock()
+	if err := WriteEngineConfig(filepath.Join(a.DataDir, "motor-config"), set, isolated); err != nil {
 		return nil, "", err
 	}
 	args := []string{"acp", "--lean"}
@@ -739,7 +756,7 @@ func (a *App) ensureEngine(ctx context.Context) (*acp.Client, string, error) {
 		return fail("modo", err)
 	}
 	a.mu.Lock()
-	a.client, a.acpSession, a.needPreamble = client, created.SessionID, true
+	a.client, a.acpSession, a.needPreamble, a.engineIsolated = client, created.SessionID, true, isolated
 	a.mu.Unlock()
 	return client, created.SessionID, nil
 }
@@ -770,6 +787,9 @@ func (a *App) preambleLocked() string {
 		b.WriteString("- En esta sesión puedes buscar en internet con las herramientas mcp_exa_. Cada búsqueda la aprueba la persona: no pongas en la consulta datos de sus archivos.\n")
 	} else {
 		b.WriteString("- No hay acceso a internet.\n")
+	}
+	if a.engineIsolated {
+		b.WriteString("- Tus comandos corren aislados: no pueden escribir fuera de la carpeta del proyecto ni usar la red. Si uno falla por eso, no pidas salir del aislamiento salvo que el encargo lo exija de forma expresa.\n")
 	}
 	b.WriteString("- No toques la carpeta " + metaDir + ": es de RunExecAi.\n")
 	b.WriteString("- La persona no programa. Haz tú el trabajo completo: no le pidas editar archivos ni correr comandos.\n")
@@ -1098,6 +1118,15 @@ func (a *App) describeLocked(t toolCallView) permissionAsk {
 		allowed := append([]string{a.project.Root, a.AppDir, a.inv.RuntimeDir}, a.store.Get().ExtraDirs...)
 		ask.outside = mentionsOutside(ask.cmd, allowed)
 	}
+	if ask.isExec && a.engineIsolated {
+		switch str(in, "sandbox_permissions") {
+		case "require_escalated":
+			ask.escalation = "fuera"
+		case "with_additional_permissions":
+			ask.escalation = "mas"
+		}
+		ask.reason = clip(str(in, "justification"), 300)
+	}
 	return ask
 }
 
@@ -1308,6 +1337,12 @@ func (a *App) Request(ctx context.Context, method string, params json.RawMessage
 	switch step.Kind {
 	case "ejecutar":
 		what, kind = "Ejecutar "+firstLine(step.Cmd, 160), "ejecutar"
+		if ask.escalation == "fuera" {
+			what = "Ejecutar fuera del aislamiento: " + firstLine(step.Cmd, 160)
+		} else if ask.escalation == "mas" {
+			what = "Ejecutar con más acceso: " + firstLine(step.Cmd, 160)
+		}
+		step.Escalated = ask.escalation
 	case "escribir":
 		what, kind = "Crear "+step.Path, "crear"
 	case "cambiar":
@@ -1337,12 +1372,13 @@ func (a *App) Request(ctx context.Context, method string, params json.RawMessage
 		ID: req.ToolCall.ToolCallID, Encargo: e.N, StepID: step.ID, Kind: kind, Tool: ask.tool, Path: step.Path, Cmd: step.Cmd,
 		Preview: step.Preview, OldPreview: clip(str(in, "old_string"), 3000), Inside: ask.inside || ask.path == "",
 		Outside: ask.outside, Since: time.Now(), answer: make(chan string, 1),
+		Isolated: a.engineIsolated, Escalation: ask.escalation, Reason: ask.reason,
 	}
 	if kind == "web" {
 		pending.Query = step.Cmd
 	}
 	switch {
-	case ask.isExec && !ask.outside && ask.tool != "write_stdin" && simpleCommand(ask.cmd) && commandName(ask.cmd) != "":
+	case ask.isExec && !ask.outside && ask.escalation == "" && ask.tool != "write_stdin" && simpleCommand(ask.cmd) && commandName(ask.cmd) != "":
 		pending.CanSession = true
 		pending.SessionLabel = "Cualquier comando " + commandName(ask.cmd) + " dentro del proyecto"
 	case ask.isWrite && ask.inside:
@@ -1848,6 +1884,7 @@ type State struct {
 	Busy        string              `json:"busy"`
 	Web         bool                `json:"web"`
 	Update      UpdateState         `json:"update"`
+	Isolation   IsolationState      `json:"isolation"`
 	Tree        []TreeEntry         `json:"tree"`
 	Marks       map[string]MarkView `json:"marks"`
 	Entregables []Deliverable       `json:"entregables"`
@@ -1871,9 +1908,11 @@ func (a *App) Snapshot() State {
 		ModelReady: set.ModelURL != "" && set.ModelName != "", ModelCheck: a.modelCheck,
 		Inventory: a.inv, ToolsReady: a.inv.Ready(),
 		Agent: a.agent, Pending: a.pending, Queue: append([]string{}, a.queue...), Level: a.level, LevelUntil: a.levelUntil,
-		Rules: append([]Rule{}, a.rules...), Running: a.running, Busy: a.busy, Now: time.Now(), Web: a.web, Update: a.update,
+		Rules: append([]Rule{}, a.rules...), Running: a.running, Busy: a.busy, Now: time.Now(), Web: a.web, Update: a.update, Isolation: a.isolation,
 		Tree: []TreeEntry{}, Marks: map[string]MarkView{}, Entregables: []Deliverable{},
 	}
+	st.Isolation.Mode = IsolationMode(st.Settings.Isolation)
+	st.Isolation.Active = a.isolationActiveLocked()
 	st.Settings.APIKey = ""
 	if a.project == nil || a.session == nil {
 		return st

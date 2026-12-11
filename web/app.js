@@ -198,6 +198,25 @@ function modelChip() {
   return `<span class="chip amber" title="El modelo está en un servidor fuera de tu red: lo que encargues y lo que el agente lea viaja hasta allí.">${I.globe}Servidor externo · ${esc(set.modelName)}</span>${web}`;
 }
 
+function isolationChip() {
+  const iso = S.isolation;
+  if (!S.engineOK) return '';
+  if (iso.checking) return `<span class="chip" title="RunExecAi está comprobando si el aislamiento de comandos funciona en este equipo.">${spinner(12)}Comprobando aislamiento</span>`;
+  if (iso.active) return `<button class="chip green" data-a="view" data-view="permisos" style="cursor:pointer" title="Los comandos del agente corren aislados por el sistema: no pueden escribir fuera del proyecto ni usar la red, hagan lo que hagan.">${I.shield}Comandos aislados</button>`;
+  const why = iso.mode === 'off' ? 'Lo apagaste en Ajustes.' : 'No funciona en este equipo.';
+  return `<button class="chip amber" data-a="view" data-view="permisos" style="cursor:pointer" title="Sin aislamiento del sistema. ${why} Un comando que apruebes corre con tu cuenta.">${I.shield}Sin aislamiento</button>`;
+}
+
+function isolationCard() {
+  const iso = S.isolation;
+  let body;
+  if (iso.checking) body = `<div class="row">${spinner()}<span>Comprobando si funciona en este equipo…</span></div>`;
+  else if (iso.active) body = `<div class="row"><span class="chip green">${I.shield}Activo</span><span class="soft">Los comandos del agente corren dentro del aislamiento de Zero${iso.backend ? ` (<span class="mono">${esc(iso.backend)}</span>)` : ''}.</span></div><p class="soft">Aunque apruebes un comando, el sistema no le deja escribir fuera de la carpeta del proyecto ni usar la red. Si el agente necesita salir de ahí, tiene que pedírtelo aparte y lo verás marcado como «fuera del aislamiento».</p><p class="small muted">RunExecAi lo comprueba al abrir con una prueba real: un comando que escribe dentro (debe funcionar) y otro que intenta escribir fuera (debe quedar bloqueado).</p>`;
+  else if (iso.mode === 'off') body = `<div class="row"><span class="chip amber">${I.shield}Apagado por ti</span><span class="soft">${iso.available ? 'En este equipo funciona; puedes volver a encenderlo en Ajustes.' : 'Además, la comprobación dice que en este equipo no funciona.'}</span></div><p class="soft">Un comando que apruebes corre con tu cuenta y puede alcanzar lo mismo que tú.</p>`;
+  else body = `<div class="row"><span class="chip amber">${I.shield}No disponible en este equipo</span></div><p class="soft">${esc(iso.detail || 'La comprobación no pasó.')}</p><p class="soft">Mientras tanto la protección es la que ves en pantalla: cada comando te pide permiso, las herramientas de archivos del agente no escriben fuera del proyecto, y si un comando nombra una ruta de fuera RunExecAi pregunta siempre. Un comando que apruebes corre con tu cuenta.</p>`;
+  return `<div class="card sec"><div class="row"><h2>Aislamiento de comandos</h2><span class="small muted">La barrera del sistema operativo, además de tus permisos</span><span class="grow"></span><button class="btn btn-s" data-a="isocheck" ${iso.checking ? 'disabled' : ''}>Comprobar de nuevo</button></div>${body}</div>`;
+}
+
 function agentHead() {
   const a = S.agent, s = S.session;
   const e = s.encargos.find((x) => x.n === a.encargo);
@@ -252,7 +271,7 @@ function renderTop() {
   let html = `<header class="bar-top"><button class="brand" data-a="home" title="Ir a los proyectos"><img src="img/${$('#app').classList.contains('oscuro') ? 'logo-claro' : 'logo'}.svg" alt=""><span>Run<b>Exec</b><i>Ai</i></span></button>`;
   if (p) html += `<span class="vsep"></span><div class="row grow" style="align-items:baseline"><span style="font-weight:600;white-space:nowrap">${esc(p.name)}</span><span class="mono muted ell">${esc(p.root)}</span></div>`;
   else html += '<span class="grow"></span>';
-  html += `${modelChip()}<nav class="views" aria-label="Vistas">${nav}</nav></header>`;
+  html += `${modelChip()}${S.modelReady ? isolationChip() : ''}<nav class="views" aria-label="Vistas">${nav}</nav></header>`;
   if (ui.lost) html += `<div class="banner warn">${I.warn}Se perdió la conexión con RunExecAi. Si cerraste el programa, vuelve a abrirlo.</div>`;
   if (!S.engineOK) html += `<div class="banner warn">${I.warn}Falta el motor (carpeta <span class="mono">engine</span>). Descomprime RunExecAi completo; así no puede trabajar.</div>`;
   const u = S.update;
@@ -291,6 +310,8 @@ function stepLine(e, st) {
   else if (st.kind === 'permiso') text = 'Pidió más acceso';
   const hows = { 'una vez': 'lo permitiste una vez', 'sesión': 'lo permitiste para esta sesión', 'sin preguntar': 'sin preguntar, por tu nivel de autonomía', regla: 'permitido por tu regla de esta sesión', rechazado: 'lo rechazaste' };
   let note = st.how && st.state !== 'espera' ? ` <span class="muted">· ${hows[st.how] || esc(st.how)}</span>` : '';
+  if (st.escalated === 'fuera') note += ' <span style="color:var(--amber)">· fuera del aislamiento</span>';
+  else if (st.escalated === 'mas') note += ' <span style="color:var(--amber)">· con más acceso</span>';
   if (st.state === 'fallo') note += ' <span style="color:var(--red)">· no salió bien</span>';
   let mk = `<span style="color:var(--green);display:inline-flex">${I.check}</span>`;
   if (live) mk = spinner(14);
@@ -312,7 +333,7 @@ function stepLine(e, st) {
 
 function askPanel(p) {
   const root = S.project.root;
-  const titles = { ejecutar: 'Va a ejecutar un comando', crear: 'Va a crear un archivo', cambiar: 'Va a cambiar un archivo', web: 'Quiere buscar en internet', otro: 'Pide permiso para algo más' };
+  const titles = { ejecutar: p.escalation === 'fuera' ? 'Quiere ejecutar un comando fuera del aislamiento' : 'Va a ejecutar un comando', crear: 'Va a crear un archivo', cambiar: 'Va a cambiar un archivo', web: 'Quiere buscar en internet', otro: 'Pide permiso para algo más' };
   let body = '';
   if (p.kind === 'ejecutar') {
     body = `<div class="pre mono">${esc(p.cmd)}</div><div class="small muted">Se ejecuta en <span class="mono">${esc(root)}</span></div>`;
@@ -331,7 +352,10 @@ function askPanel(p) {
   }
   if (p.kind === 'ejecutar') {
     facts.push(p.outside ? ['Fuera del proyecto', 'El comando nombra rutas de fuera. Léelo con cuidado.', 'amber'] : ['Fuera del proyecto', 'No nombra rutas de fuera', '']);
-    facts.push(['Alcance real', 'Un comando corre con tu cuenta: puede hacer lo mismo que tú.', '']);
+    if (p.escalation === 'fuera') facts.push(['Aislamiento', 'Pide ejecutarlo FUERA del aislamiento: correría con tu cuenta, sin esa barrera.' + (p.reason ? ` Su motivo: «${p.reason}»` : ''), 'amber']);
+    else if (p.escalation === 'mas') facts.push(['Aislamiento', 'Pide más acceso del que el aislamiento le da.' + (p.reason ? ` Su motivo: «${p.reason}»` : ''), 'amber']);
+    else if (p.isolated) facts.push(['Aislamiento', 'Corre aislado: no puede escribir fuera del proyecto ni usar la red.', '']);
+    else facts.push(['Alcance real', 'Sin aislamiento: corre con tu cuenta y puede hacer lo mismo que tú.', '']);
   }
   if (p.kind === 'web') facts.push(['Internet', 'Esta consulta sale de tu red hacia un buscador público.', 'amber']);
   const factsHtml = facts.length ? `<div class="facts">${facts.map(([k, v, tone]) => `<div><div class="lbl">${k}</div><div style="${tone ? 'color:var(--amber);font-weight:600' : ''}">${esc(v)}</div></div>`).join('')}</div>` : '';
@@ -550,7 +574,8 @@ function drawPermisos() {
   patch($('#pg'), `<div><h1>Permisos</h1><p class="small muted">Qué puede hacer el agente sin preguntarte, y todo lo que has decidido.</p></div>
 <div class="card sec"><h2>Nivel de autonomía</h2><div class="grid2">${lvl('todo', 'Pregúntame todo', 'Te pide permiso antes de cada archivo y cada comando.', 'pregunta', 'pregunta')}${lvl('ejecutar', 'Pregunta antes de ejecutar', 'Escribe dentro del proyecto por su cuenta; los comandos te los consulta.', 'solo, dentro del proyecto', 'pregunta')}${lvl('auto', 'Automático en este proyecto', 'Trabaja sin preguntar. Tú eliges cuánto dura.', 'solo, dentro del proyecto', 'solo')}</div>
 <p class="small muted">Puedes cambiarlo a mitad de un encargo: vale desde la siguiente acción. Cada sesión empieza en «${LEVELS[S.settings.autonomyDefault].name}» (se cambia en Ajustes).</p>
-<p class="small" style="color:var(--amber)">${I.warn} Los archivos que escribe el agente no pueden salir de la carpeta del proyecto. Los comandos sí corren con tu cuenta y pueden alcanzar lo mismo que tú: por eso RunExecAi vuelve a preguntar, en cualquier nivel, cuando un comando nombra una ruta de fuera.</p></div>
+<p class="small ${S.isolation.active ? 'soft' : ''}" style="${S.isolation.active ? '' : 'color:var(--amber)'}">${S.isolation.active ? `${I.shield} El agente trabaja dentro de la carpeta del proyecto. Sus comandos corren aislados y no pueden escribir fuera de ella; salir requiere tu permiso expreso, en cualquier nivel.` : `${I.warn} El agente trabaja dentro de la carpeta del proyecto y sus herramientas de archivos no escriben fuera. Los comandos, en cambio, corren con tu cuenta y pueden alcanzar lo mismo que tú: por eso RunExecAi vuelve a preguntar, en cualquier nivel, cuando un comando nombra una ruta de fuera.`}</p></div>
+${isolationCard()}
 <div class="card sec"><div class="row"><h2>Vigentes</h2><span class="small muted">Lo que el agente puede hacer ahora sin preguntarte</span><span class="grow"></span>${S.rules.length ? `<button class="btn btn-s" data-a="revoke" data-id="todas">Retirar todos los de esta sesión</button>` : ''}</div>${rulesList(false)}${extra}${web}</div>
 <div class="card"><div class="sec" style="padding-bottom:10px"><div class="row"><h2>Historial</h2><span class="small muted">Cada decisión, en orden</span><span class="grow"></span><div class="seg">${[['todo', 'Todo'], ['tu', 'Por ti'], ['auto', 'Sin preguntar'], ['rechazo', 'Rechazadas']].map(([k, n]) => `<button data-a="hist" data-k="${k}" class="${ui.hist === k ? 'on' : ''}">${n} · ${count(k)}</button>`).join('')}</div></div></div>
 ${hist ? `<table class="t"><thead><tr><th>Hora</th><th>Encargo</th><th>Qué pidió el agente</th><th>Qué se respondió</th></tr></thead><tbody>${hist}</tbody></table>` : `<div class="empty small">Sin decisiones todavía.</div>`}</div>`);
@@ -598,11 +623,12 @@ function drawInicio() {
 <div class="col" style="gap:14px"><div class="lbl">Esta copia de RunExecAi</div>
 <div class="card sec"><div class="row"><h2>Portable</h2><span class="grow"></span><span class="chip">versión ${esc(S.version)}</span></div><p class="soft">Corre desde <span class="mono">${esc(S.appDir)}</span>. No instaló nada en este equipo; puedes copiar la carpeta a una USB y llevártela.</p></div>
 <div class="card sec"><div class="row"><h2>Modelo</h2><span class="grow"></span>${S.modelLocal ? `<span class="chip green">Red interna</span>` : `<span class="chip amber">Servidor externo</span>`}</div><p class="soft"><strong>${esc(set.modelName)}</strong> en <span class="mono">${esc(set.modelURL)}</span>.</p><p class="small muted">${S.modelLocal ? 'Lo que encargues no sale a internet.' : 'Lo que encargues viaja a ese servidor.'}${set.contextWindow ? ` Memoria de trabajo: ${num(set.contextWindow)} tokens.` : ''}</p></div>
+<div class="card sec"><div class="row"><h2>Protección</h2><span class="grow"></span>${S.isolation.checking ? `<span class="chip">${spinner(12)}Comprobando</span>` : S.isolation.active ? `<span class="chip green">${I.shield}Comandos aislados</span>` : `<span class="chip amber">${I.shield}Sin aislamiento</span>`}</div><p class="soft">El agente trabaja dentro de la carpeta del proyecto y te pide permiso para escribir y para ejecutar.</p><p class="small muted">${S.isolation.active ? 'Además, el sistema impide que sus comandos escriban fuera del proyecto o usen la red.' : S.isolation.mode === 'off' ? 'El aislamiento del sistema está apagado en Ajustes.' : 'El aislamiento del sistema no funciona en este equipo: un comando que apruebes corre con tu cuenta.'}</p></div>
 <div class="card sec"><div class="row"><h2>Herramientas incluidas</h2><span class="grow"></span><span class="chip">${S.toolsReady} de ${S.inventory.tools.length} listas</span></div><p class="small muted">Las usa el agente; tú no necesitas abrirlas.</p><div>${toolsList()}</div></div></div></div>`);
 }
 
 function drawAjustes() {
-  const set = { ...S.settings, updateCheck: S.settings.updateCheck !== false }, inv = S.inventory, u = S.update;
+  const set = { ...S.settings, updateCheck: S.settings.updateCheck !== false, isolation: S.isolation.mode }, inv = S.inventory, u = S.update;
   const seg = (field, options) => `<div class="seg">${options.map(([v, n]) => `<button data-a="set" data-field="${field}" data-value="${v}" class="${String(set[field]) === String(v) ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   const row = (title, help, control, rec) => `<div class="setrow"><div><strong>${title}</strong><div class="help">${help}</div></div><div class="col" style="gap:6px">${control}${rec ? `<div class="small muted">Recomendado: ${rec}</div>` : ''}</div></div>`;
   const dirs = set.extraDirs.map((d, i) => `<div class="row"><span class="mono ell grow">${esc(d)}</span><button class="btn btn-s" data-a="rmdir" data-i="${i}">Quitar</button></div>`).join('');
@@ -618,6 +644,7 @@ function drawAjustes() {
 <div class="card sec"><h2>Modelo</h2>${modelFields(false)}</div>
 <div class="card sec"><h2>Comportamiento</h2>
 ${row('Autonomía al empezar cada sesión', 'Con qué nivel arranca. Luego lo cambias cuando quieras.', seg('autonomyDefault', [['todo', 'Pregúntame todo'], ['ejecutar', 'Antes de ejecutar']]), 'Pregúntame todo')}
+${row('Aislamiento de comandos', 'Usa el aislamiento del sistema que trae Zero cuando este equipo lo permite: los comandos no pueden escribir fuera del proyecto ni usar la red. ' + (S.isolation.checking ? 'Comprobando…' : S.isolation.available ? 'En este equipo funciona.' : 'En este equipo no funciona ahora (el detalle está en Permisos).'), seg('isolation', [['auto', 'Automático'], ['off', 'Apagado']]), 'Automático')}
 ${row('Máximo de pasos por encargo', 'Al llegarle, el agente para. Si quieres que siga, le encargas «continúa».', `<div class="row"><input id="f-steps" class="field" style="width:90px" type="number" min="5" max="300" data-f="maxSteps" value="${set.maxSteps}"><span class="muted">pasos</span></div>`, '40')}</div>
 <div class="card sec"><h2>Carpetas</h2><p class="small muted">Además de la carpeta de cada proyecto, el agente puede escribir archivos en estas. Fuera de ellas, sus herramientas de archivos no escriben.</p>${dirs || '<div class="small muted">Ninguna.</div>'}<div><button class="btn btn-s" data-a="choose" data-purpose="extra">${I.plus}Agregar carpeta…</button> <span class="small muted">Recomendado: ninguna</span></div></div>
 <div class="card sec"><div class="row"><h2>Herramientas incluidas</h2><span class="grow"></span><span class="chip">${S.toolsReady} de ${inv.tools.length} listas</span></div><div>${toolsList()}</div>
@@ -648,7 +675,7 @@ ${m.purpose === 'create' ? `<label for="dirname"><strong>Nombre de la carpeta nu
   if (m.type === 'auto') {
     const opt = (v, t, s) => `<label class="radio ${m.until === v ? 'on' : ''}"><input type="radio" name="until" data-f="until" value="${v}" ${m.until === v ? 'checked' : ''}><span><strong>${t}</strong><br><span class="small muted">${s}</span></span></label>`;
     return `<div class="dialog"><header><h2>¿Pasar a «Automático en este proyecto»?</h2></header><div class="content"><p>El agente podrá crear, cambiar y borrar archivos y ejecutar comandos <strong>sin preguntarte</strong>, trabajando en <span class="mono">${esc(S.project.root)}</span>.</p>
-<p class="soft">Sus herramientas de archivos no escriben fuera de esa carpeta. Los comandos corren con tu cuenta: RunExecAi te seguirá preguntando si alguno nombra una ruta de fuera, pero no puede vigilar lo que haga un programa por dentro. Todo queda en el historial y cada encargo se puede deshacer.</p>
+<p class="soft">${S.isolation.active ? 'Sus comandos corren aislados por el sistema: no pueden escribir fuera de esa carpeta ni usar la red. Si pide salir del aislamiento, o un comando nombra una ruta de fuera, te seguirá preguntando.' : 'Sus herramientas de archivos no escriben fuera de esa carpeta. Los comandos corren con tu cuenta, sin aislamiento del sistema en este equipo: RunExecAi te seguirá preguntando si alguno nombra una ruta de fuera, pero no puede vigilar lo que haga un programa por dentro.'} Todo queda en el historial y cada encargo se puede deshacer.</p>
 <strong>¿Hasta cuándo?</strong>${opt('encargo', 'Hasta que termine este encargo', `Luego vuelve solo a «${LEVELS[S.level === 'auto' ? 'todo' : S.level].name}», el nivel que tienes ahora.`)}${opt('sesion', 'Hasta que cierre esta sesión', `La siguiente sesión empieza otra vez en «${LEVELS[S.settings.autonomyDefault].name}».`)}</div>
 <footer><button class="btn" data-a="closemodal">Seguir como estoy</button><button class="btn btn-p" data-a="confirmauto">${I.bolt}Pasar a automático</button></footer></div>`;
   }
@@ -738,6 +765,7 @@ const actions = {
     await refresh();
   },
   rescan() { act('tools/rescan', {}, 'Herramientas revisadas.'); },
+  isocheck() { act('isolation/check', {}); },
   rmdir(el) { const dirs = S.settings.extraDirs.filter((_, i) => i !== Number(el.dataset.i)); act('settings', { extraDirs: dirs }); },
   choose(el) { openChooser(el.dataset.purpose, el.dataset.purpose === 'runtime' ? S.inventory.runtimeDir : ''); },
   cd(el) { cd(el.dataset.path); },

@@ -161,6 +161,7 @@ func (s *Server) Serve() error {
 		writeJSON(w, http.StatusOK, s.App.TestModel(r.Context(), in.URL, in.Key, in.Model, in.Save))
 	})
 	api("tools/rescan", func(w http.ResponseWriter, r *http.Request) { s.App.RescanTools(); ok(w) })
+	api("isolation/check", func(w http.ResponseWriter, r *http.Request) { go s.App.CheckIsolation(); ok(w) })
 	api("fs/list", s.listDir)
 	api("project/open", s.simple(func(in map[string]string) error { return s.App.OpenProjectPath(in["path"]) }))
 	api("project/create", s.simple(func(in map[string]string) error { return s.App.CreateProject(in["parent"], in["name"]) }))

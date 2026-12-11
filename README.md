@@ -40,13 +40,17 @@ El agente trabaja **dentro de la carpeta del proyecto**. Salir de ella requiere 
 | | |
 |---|---|
 | Escribir archivos | Las herramientas de archivos del motor no escriben fuera del proyecto (ni de las carpetas que añadas en Ajustes), ni siquiera con permiso. |
+| Aislamiento del sistema | Al abrir, RunExecAi comprueba con una prueba real si el aislamiento de Zero funciona en ese equipo (un comando escribe dentro y debe funcionar; otro intenta escribir fuera y debe quedar bloqueado). Si pasa, lo activa: los comandos no pueden escribir fuera del proyecto ni usar la red, hagan lo que hagan, y salir del aislamiento es un permiso aparte que siempre se pregunta. Si no pasa, lo dice en pantalla con el motivo. |
 | Ejecutar comandos | Cada comando te pide permiso, salvo que el nivel de autonomía o una regla de la sesión lo cubran. Si el comando nombra una ruta de fuera del proyecto (`..`, `C:\…`, `~`, `$HOME`…), pregunta siempre, también en automático. |
 | Niveles | «Pregúntame todo», «Pregunta antes de ejecutar» y «Automático». El automático se confirma, dura un encargo o una sesión y vuelve solo al nivel anterior. |
 | Internet | El motor no tiene herramientas de red de fábrica. La búsqueda web se enciende a mano, dura una sesión y cada consulta te pide permiso mostrando el texto que saldría. |
 | Tu modelo | Lo que encargas y lo que el agente lee viaja al servidor del modelo que configures. Si está en tu red, no sale de ella; la pantalla indica si es interno o externo. |
 | El programa | Solo escucha en `127.0.0.1`, exige un token por arranque y rechaza peticiones de otras páginas. Guarda sus ajustes en su propia carpeta y la bitácora en la del proyecto; no escribe en ningún otro sitio. |
 
-**Lo que no hace hoy.** Un comando que apruebas corre con tu cuenta de usuario: RunExecAi decide si se ejecuta, pero no puede vigilar lo que ese programa haga por dentro. El motor (Zero) tiene un aislamiento a nivel de sistema operativo, y RunExecAi lo arranca **apagado**, porque en Windows el de Zero 0.14 impide ejecutar cualquier comando (pasa igual en el original; está medido en las pruebas del motor). La detección de rutas de fuera es una lectura del texto del comando, no una barrera del sistema. Activar el aislamiento donde sí funciona es el siguiente trabajo previsto.
+**Dónde está el límite.** La cabecera dice siempre en cuál de los dos casos estás:
+
+- **Comandos aislados.** El sistema operativo impide que un comando escriba fuera del proyecto o use la red. Es el caso de Linux cuando el sistema permite a `bubblewrap` crear espacios de nombres.
+- **Sin aislamiento.** Un comando que apruebas corre con tu cuenta: RunExecAi decide si se ejecuta, pero no puede vigilar lo que ese programa haga por dentro, y la detección de rutas de fuera es una lectura del texto del comando, no una barrera. Hoy es el caso de Windows: con el aislamiento de Zero 0.14 encendido no llega a ejecutarse ningún comando (pasa igual en el Zero original; lo comprueban las pruebas de este repositorio y las del motor). Que funcione en Windows es el trabajo pendiente más importante.
 
 ## Herramientas portables
 

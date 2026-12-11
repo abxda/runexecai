@@ -31,18 +31,21 @@ var skippedDirs = map[string]bool{
 
 // Step is one thing the agent did inside an encargo.
 type Step struct {
-	ID      string     `json:"id"`
-	Kind    string     `json:"kind"` // leer, escribir, cambiar, ejecutar, permiso, otro
-	Tool    string     `json:"tool"`
-	Path    string     `json:"path,omitempty"`
-	Cmd     string     `json:"cmd,omitempty"`
-	Title   string     `json:"title,omitempty"`
-	State   string     `json:"state"` // curso, espera, hecho, fallo, rechazado
-	How     string     `json:"how,omitempty"`
-	Preview string     `json:"preview,omitempty"`
-	Output  string     `json:"output,omitempty"`
-	Started time.Time  `json:"started"`
-	Ended   *time.Time `json:"ended,omitempty"`
+	ID      string `json:"id"`
+	Kind    string `json:"kind"` // leer, escribir, cambiar, ejecutar, permiso, otro
+	Tool    string `json:"tool"`
+	Path    string `json:"path,omitempty"`
+	Cmd     string `json:"cmd,omitempty"`
+	Title   string `json:"title,omitempty"`
+	State   string `json:"state"` // curso, espera, hecho, fallo, rechazado
+	How     string `json:"how,omitempty"`
+	Preview string `json:"preview,omitempty"`
+	Output  string `json:"output,omitempty"`
+	// Escalated: the command asked to run outside the sandbox (fuera) or with
+	// more access than it gives (mas).
+	Escalated string     `json:"escalated,omitempty"`
+	Started   time.Time  `json:"started"`
+	Ended     *time.Time `json:"ended,omitempty"`
 }
 
 // Encargo is one request from the person and everything done for it.

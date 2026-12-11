@@ -9,6 +9,7 @@ permisos, la bitácora, deshacer, la memoria y los ajustes funcionan.
   python tests/smoke.py --app <carpeta RunExecAi> --work <carpeta temporal>
         [--portable-python]        exige que Python salga de runtime/
         [--update-to <versión>]    solo prueba la actualización desde GitHub
+        [--expect-isolation si|no] exige que el aislamiento de comandos esté (o no) activo
 """
 import argparse
 import json
@@ -25,6 +26,7 @@ parser.add_argument("--app", required=True)
 parser.add_argument("--work", required=True)
 parser.add_argument("--portable-python", action="store_true")
 parser.add_argument("--update-to", default="")
+parser.add_argument("--expect-isolation", choices=["si", "no", "da-igual"], default="da-igual")
 args = parser.parse_args()
 
 APP = os.path.abspath(args.app)
@@ -182,6 +184,19 @@ def main_test():
             check("detecta el Python portable", tools["python"]["origin"] == "portable" and tools["python"]["ready"], tools["python"])
         check("escribe INVENTARIO.md junto al programa", os.path.exists(os.path.join(APP, "INVENTARIO.md")))
 
+        isolation = state["isolation"]
+        for _ in range(400):
+            if not isolation["checking"] and not isolation["checked"].startswith("0001"):
+                break
+            time.sleep(0.3)
+            isolation = app.state()["isolation"]
+        isolated = isolation["active"]
+        print("aislamiento de comandos:", "ACTIVO" if isolated else "no disponible", "|", isolation.get("backend", ""), "|", isolation.get("detail", ""))
+        check("termina de comprobar el aislamiento", not isolation["checking"], isolation)
+        check("no deja restos de la comprobación", not os.path.exists(os.path.join(APP, "data", "aislamiento")))
+        if args.expect_isolation != "da-igual":
+            check("el aislamiento está como se espera en este sistema (%s)" % args.expect_isolation, isolated == (args.expect_isolation == "si"), isolation)
+
         status, _ = app.raw("api/state", headers={"X-Token": "otro"})
         check("rechaza peticiones sin el token", status == 401, status)
         status, _ = app.raw("api/state", headers={"Host": "ejemplo.com"})
@@ -223,6 +238,18 @@ def main_test():
         state, encargo, asked = app.run("PRUEBA-ESCRIBE-FUERA: intenta crear un archivo fuera.", decide=lambda p: "una")
         check("aun en automático pregunta por un archivo de fuera", len(asked) == 1 and asked[0].get("inside") is False, asked)
         check("y aunque se apruebe, el motor no escribe fuera del proyecto", not os.path.exists(os.path.join(WORK, "fuera-wf.txt")), encargo["result"])
+
+        hidden = os.path.join(WORK, "fuera-oculta.txt")
+        state, encargo, asked = app.run("PRUEBA-OCULTA: escribe fuera sin nombrar la ruta.")
+        if isolated:
+            check("el aislamiento detiene una escritura fuera que el texto del comando no delata", not os.path.exists(hidden), encargo["result"])
+            state, encargo, asked = app.run("PRUEBA-ESCALAR: pide salir del aislamiento.")
+            check("aun en automático pregunta si el comando pide salir del aislamiento", len(asked) == 1 and asked[0].get("escalation") == "fuera", asked)
+            check("y al aprobarlo, corre", "escalado-rx" in encargo["result"], encargo["result"])
+        else:
+            print("info  sin aislamiento, ese comando %s fuera del proyecto (límite conocido, lo cubre el aislamiento donde funciona)" % ("SÍ escribió" if os.path.exists(hidden) else "no escribió"))
+            if os.path.exists(hidden):
+                os.remove(hidden)
 
         state, encargo, asked = app.run("PRUEBA-PYTHON: ejecuta Python.")
         check("en automático no pregunta por un comando del proyecto", not asked, asked)

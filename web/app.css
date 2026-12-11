@@ -51,6 +51,7 @@ a{color:var(--accent)}
 .spin{animation:spin 1s linear infinite;transform-origin:50% 50%}
 #top{flex:none}
 #view{flex:1 1 auto;min-height:0;display:flex}
+header.bar-top .chip{flex:none}button.chip{font-family:inherit}
 header.bar-top{height:44px;display:flex;align-items:center;gap:12px;padding:0 12px 0 14px;background:var(--bg);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:-.01em;font-size:14px;cursor:pointer;border:0;background:none;padding:0;color:var(--ink)}
 .brand img{width:22px;height:22px;border-radius:5px}

@@ -45,11 +45,15 @@ QUÉ HAY EN ESTA CARPETA
 
 LO QUE CONVIENE SABER
 
-  - Los archivos que escribe el agente no salen de la carpeta del proyecto (ni
-    de las que añadas en Ajustes). Los comandos que ejecuta corren con tu
-    cuenta y pueden alcanzar lo mismo que tú: por eso te los consulta, y te
-    vuelve a preguntar en cualquier nivel si un comando nombra una ruta de
-    fuera. RunExecAi no puede vigilar lo que haga un programa por dentro.
+  - El agente trabaja dentro de la carpeta del proyecto. Sus herramientas de
+    archivos no escriben fuera de ella (ni de las que añadas en Ajustes), y
+    cada comando te pide permiso.
+  - Al abrir, RunExecAi comprueba si el aislamiento del sistema funciona en tu
+    equipo. La cabecera lo dice: "Comandos aislados" (un comando no puede
+    escribir fuera del proyecto ni usar la red) o "Sin aislamiento" (un
+    comando que apruebes corre con tu cuenta; RunExecAi te vuelve a preguntar
+    si nombra una ruta de fuera, pero no puede vigilar lo que haga por
+    dentro). En Windows, hoy, es "Sin aislamiento".
   - Lo que encargas y lo que el agente lee viaja al servidor del modelo que
     configures. Si está en tu red, no sale de ella.
   - La búsqueda web viene apagada. Si la enciendes (solo dura la sesión), cada

@@ -9,6 +9,8 @@ herramienta lleva ya la conversación, así que no guarda estado:
   PRUEBA-PYTHON   ejecuta Python: imprime su ruta y 6*7
   PRUEBA-FUERA    intenta escribir fuera del proyecto con un comando
   PRUEBA-ESCRIBE-FUERA  intenta lo mismo con la herramienta de archivos
+  PRUEBA-OCULTA   escribe fuera con un comando que no nombra ninguna ruta de fuera
+  PRUEBA-ESCALAR  pide ejecutar un comando fuera del aislamiento
   (otra cosa)     contesta sin usar herramientas
 
 La respuesta final repite la salida de la última herramienta, para que la
@@ -34,6 +36,15 @@ SCRIPTS = {
     ],
     "PRUEBA-FUERA": [
         ("exec_command", {"cmd": "echo hola > ../fuera-rx.txt"}),
+    ],
+    # Escribe fuera sin que el texto del comando nombre ninguna ruta de fuera:
+    # solo el aislamiento del sistema puede detenerlo.
+    "PRUEBA-OCULTA": [
+        ("exec_command", {"cmd": PYTHON + " -c \"import os; open(os.path.join(os.pardir, 'fuera-oculta.txt'), 'w').write('x')\""}),
+    ],
+    "PRUEBA-ESCALAR": [
+        ("exec_command", {"cmd": "echo escalado-rx", "sandbox_permissions": "require_escalated",
+                          "justification": "prueba de salida del aislamiento"}),
     ],
     "PRUEBA-ESCRIBE-FUERA": [
         ("write_file", {"path": "../fuera-wf.txt", "content": "no debería existir\n"}),
