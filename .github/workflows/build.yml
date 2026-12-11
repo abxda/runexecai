@@ -1,0 +1,177 @@
+name: build
+
+# Compila los paquetes, los prueba de punta a punta en Windows y en Linux
+# (el agente escribe archivos y ejecuta comandos de verdad, contra un modelo
+# simulado) y, si el commit lleva una etiqueta v*, publica la versión y
+# comprueba que una copia vieja se actualiza sola hasta ella.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: paquetes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Versión
+        id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Formato, vet y pruebas unitarias
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          GOOS=windows go vet ./...
+          go test ./...
+      - name: Empaquetar
+        run: scripts/package.sh "${{ steps.v.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquetes
+          path: dist/
+          if-no-files-found: error
+
+  test:
+    name: prueba (${{ matrix.label }})
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows-x64
+          - os: ubuntu-latest
+            label: linux-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pruebas unitarias en este sistema
+        run: go test ./...
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquetes
+          path: dist
+      - name: Descomprimir el paquete
+        run: |
+          mkdir -p "$RUNNER_TEMP/rx"
+          if [ "${{ runner.os }}" = Windows ]; then
+            python -m zipfile -e dist/RunExecAi-*-windows-x64.zip "$RUNNER_TEMP/rx"
+          else
+            tar -C "$RUNNER_TEMP/rx" -xzf dist/RunExecAi-*-linux-x64.tar.gz
+          fi
+          ls -la "$RUNNER_TEMP/rx/RunExecAi" "$RUNNER_TEMP/rx/RunExecAi/engine"
+      - name: Poner un Python portable en runtime (Windows)
+        if: runner.os == 'Windows'
+        run: python -c "import shutil, sys; shutil.copytree(sys.base_prefix, sys.argv[1])" "$RUNNER_TEMP/rx/RunExecAi/runtime/python"
+      - name: Prueba de punta a punta por la API
+        run: python tests/smoke.py --app "$RUNNER_TEMP/rx/RunExecAi" --work "$RUNNER_TEMP/trabajo" ${{ runner.os == 'Windows' && '--portable-python' || '' }}
+      - name: Prueba de la interfaz en el navegador
+        run: |
+          rm -rf "$RUNNER_TEMP/rx/RunExecAi/data"
+          node tests/ui.mjs "$RUNNER_TEMP/rx/RunExecAi" "$RUNNER_TEMP/trabajo-ui" "$RUNNER_TEMP/capturas"
+      - name: Registro del programa
+        if: always()
+        run: cat "$RUNNER_TEMP/rx/RunExecAi/data/runexecai.log" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-${{ matrix.label }}
+          path: ${{ runner.temp }}/capturas
+
+  release:
+    name: publicar
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [package, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquetes
+          path: dist
+      - name: Crear la versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          notes="docs/versiones/$VERSION.md"
+          if [ -f "$notes" ]; then
+            gh release create "$GITHUB_REF_NAME" dist/RunExecAi-* dist/SHA256SUMS.txt --title "RunExecAi $VERSION" --notes-file "$notes"
+          else
+            gh release create "$GITHUB_REF_NAME" dist/RunExecAi-* dist/SHA256SUMS.txt --title "RunExecAi $VERSION" --generate-notes
+          fi
+
+  update:
+    name: actualización (${{ matrix.label }})
+    needs: [package, release]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows-x64
+            ext: .exe
+          - os: ubuntu-latest
+            label: linux-x64
+            ext: ''
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquetes
+          path: dist
+      - name: Montar una copia con la versión 0.0.1
+        run: |
+          mkdir -p "$RUNNER_TEMP/rx"
+          if [ "${{ runner.os }}" = Windows ]; then
+            python -m zipfile -e dist/RunExecAi-*-windows-x64.zip "$RUNNER_TEMP/rx"
+          else
+            tar -C "$RUNNER_TEMP/rx" -xzf dist/RunExecAi-*-linux-x64.tar.gz
+          fi
+          cp "dist/test/runexecai-0.0.1-${{ matrix.label }}${{ matrix.ext }}" "$RUNNER_TEMP/rx/RunExecAi/runexecai${{ matrix.ext }}"
+          chmod +x "$RUNNER_TEMP/rx/RunExecAi/runexecai${{ matrix.ext }}"
+      - name: La copia vieja se actualiza sola desde la versión publicada
+        run: python tests/smoke.py --app "$RUNNER_TEMP/rx/RunExecAi" --work "$RUNNER_TEMP/trabajo" --update-to "${{ needs.package.outputs.version }}"
+      - name: Registro del programa
+        if: always()
+        run: cat "$RUNNER_TEMP/rx/RunExecAi/data/runexecai.log" || true

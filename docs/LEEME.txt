@@ -1,0 +1,60 @@
+RunExecAi
+=========
+
+Diriges a un agente de IA que trabaja sobre una carpeta. Tú encargas, él hace,
+y tú ves qué hizo, qué le permitiste y cuánto llevas gastado. No se instala.
+
+EMPEZAR
+
+  Windows   Doble clic en runexecai.exe
+  Linux     ./runexecai
+
+  Se abre una ventana (usa Edge o Chrome si están; si no, tu navegador). La
+  primera vez te pide la dirección de tu modelo: cualquier servidor compatible
+  con OpenAI (vLLM, Ollama, LM Studio...). Luego eliges o creas una carpeta de
+  proyecto y escribes tu primer encargo.
+
+  Windows puede avisar que el programa es de un editor desconocido: no está
+  firmado. "Más información" > "Ejecutar de todas formas".
+
+HERRAMIENTAS PORTABLES (opcional)
+
+  Si tienes una carpeta con Python, R, Go, Git o GCC portables, ponla junto al
+  programa con el nombre "runtime", o indícala en Ajustes > Herramientas:
+
+    runtime\python\python.exe
+    runtime\R\bin\Rscript.exe
+    runtime\go\bin\go.exe
+    runtime\git\cmd\git.exe
+    runtime\w64devkit\bin\gcc.exe
+
+  RunExecAi las detecta al abrir, escribe INVENTARIO.md con sus versiones y
+  paquetes, y se lo entrega al agente en cada proyecto. Lo que no esté ahí se
+  busca en el equipo.
+
+QUÉ HAY EN ESTA CARPETA
+
+  runexecai(.exe)   el programa
+  engine\           el agente (Zero, rama lean)
+  data\             tus ajustes; se crea al abrir. Aquí queda la clave del
+                    modelo si pones una, sin cifrar.
+  runtime\          tus herramientas portables, si las añades
+
+  Cada proyecto guarda su bitácora y su memoria en una carpeta .runexecai
+  dentro de sí mismo. Para llevarte todo, copia esta carpeta y tus proyectos.
+
+LO QUE CONVIENE SABER
+
+  - Los archivos que escribe el agente no salen de la carpeta del proyecto (ni
+    de las que añadas en Ajustes). Los comandos que ejecuta corren con tu
+    cuenta y pueden alcanzar lo mismo que tú: por eso te los consulta, y te
+    vuelve a preguntar en cualquier nivel si un comando nombra una ruta de
+    fuera. RunExecAi no puede vigilar lo que haga un programa por dentro.
+  - Lo que encargas y lo que el agente lee viaja al servidor del modelo que
+    configures. Si está en tu red, no sale de ella.
+  - La búsqueda web viene apagada. Si la enciendes (solo dura la sesión), cada
+    consulta sale a un buscador público y te pide permiso antes.
+  - Al abrir, RunExecAi consulta en GitHub si hay una versión nueva. No envía
+    nada tuyo. Se apaga en Ajustes > Actualizaciones.
+
+Licencia Apache 2.0. Código y versiones: https://github.com/abxda/runexecai

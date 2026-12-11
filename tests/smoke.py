@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Prueba de punta a punta de un paquete de RunExecAi ya descomprimido.
+
+Arranca el programa sin ventana y lo maneja por su API local, la misma que usa
+la interfaz, contra un modelo simulado (tests/fake_model.py). Comprueba que el
+agente de verdad escribe archivos y ejecuta comandos en este sistema, y que los
+permisos, la bitácora, deshacer, la memoria y los ajustes funcionan.
+
+  python tests/smoke.py --app <carpeta RunExecAi> --work <carpeta temporal>
+        [--portable-python]        exige que Python salga de runtime/
+        [--update-to <versión>]    solo prueba la actualización desde GitHub
+"""
+import argparse
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--app", required=True)
+parser.add_argument("--work", required=True)
+parser.add_argument("--portable-python", action="store_true")
+parser.add_argument("--update-to", default="")
+args = parser.parse_args()
+
+APP = os.path.abspath(args.app)
+WORK = os.path.abspath(args.work)
+EXE = os.path.join(APP, "runexecai.exe" if sys.platform == "win32" else "runexecai")
+LOCK = os.path.join(APP, "data", "runexecai.lock")
+os.makedirs(WORK, exist_ok=True)
+failures = []
+
+
+def check(name, condition, detail=""):
+    print(("ok    " if condition else "FALLA ") + name + (("  -> " + str(detail)[:400]) if detail and not condition else ""), flush=True)
+    if not condition:
+        failures.append(name)
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class App:
+    def __init__(self):
+        if os.path.exists(LOCK):
+            os.remove(LOCK)
+        self.proc = subprocess.Popen([EXE, "--no-browser"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        deadline = time.time() + 30
+        while not os.path.exists(LOCK):
+            if time.time() > deadline or self.proc.poll() is not None:
+                raise SystemExit("RunExecAi no arrancó (no escribió %s)" % LOCK)
+            time.sleep(0.2)
+        time.sleep(0.3)
+        lock = json.load(open(LOCK, encoding="utf-8"))
+        self.port, self.token = lock["port"], lock["token"]
+        self.base = "http://127.0.0.1:%d/" % self.port
+
+    def raw(self, path, body=None, headers=None, timeout=120):
+        head = {"X-Token": self.token, "Content-Type": "application/json"}
+        head.update(headers or {})
+        request = urllib.request.Request(self.base + path, headers=head,
+                                         data=None if body is None else json.dumps(body).encode(),
+                                         method="GET" if body is None else "POST")
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.status, response.read()
+        except urllib.error.HTTPError as err:
+            return err.code, err.read()
+
+    def call(self, path, body=None):
+        status, data = self.raw("api/" + path, body)
+        try:
+            parsed = json.loads(data)
+        except ValueError:
+            parsed = {"error": data.decode("utf-8", "replace")[:300]}
+        if status != 200 and isinstance(parsed, dict):
+            parsed.setdefault("error", "código %d" % status)
+        return parsed
+
+    def state(self):
+        return self.call("state")
+
+    def run(self, text, decide=None, timeout=180):
+        """Envía un encargo y espera a que termine. decide(pending) -> decisión."""
+        asked = []
+        result = self.call("encargo", {"text": text})
+        if "error" in result:
+            raise SystemExit("no aceptó el encargo: " + result["error"])
+        deadline = time.time() + timeout
+        seen = set()
+        while time.time() < deadline:
+            state = self.state()
+            pending = state.get("pending")
+            if pending and pending["id"] not in seen:
+                seen.add(pending["id"])
+                asked.append(pending)
+                self.call("permission", {"id": pending["id"], "decision": decide(pending) if decide else "una"})
+                continue
+            if not state["running"] and state["session"]["encargos"] and not pending:
+                return state, state["session"]["encargos"][-1], asked
+            time.sleep(0.3)
+        raise SystemExit("el encargo no terminó a tiempo: " + json.dumps(self.state()["agent"]))
+
+    def quit(self):
+        self.call("quit", {})
+        try:
+            self.proc.wait(timeout=40)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            return False
+        return True
+
+
+def ping(port):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/ping" % port, timeout=3) as response:
+            return json.loads(response.read())
+    except Exception:
+        return {}
+
+
+def update_test(target):
+    app = App()
+    state = app.state()
+    old = state["version"]
+    print("versión instalada:", old, "| se espera actualizar a:", target)
+    app.call("settings", {"theme": "oscuro"})
+    update = app.call("update/check", {})
+    check("encuentra la versión nueva en GitHub", update.get("available") and update.get("version") == target, update)
+    if not update.get("available"):
+        app.quit()
+        return
+    result = app.call("update/install", {})
+    check("descarga, verifica e instala", result.get("ok"), result)
+    deadline = time.time() + 120
+    version = ""
+    while time.time() < deadline:
+        version = ping(app.port).get("version", "")
+        if version == target:
+            break
+        time.sleep(1)
+    check("reinicia sola con la versión nueva en el mismo puerto", version == target, version)
+    after = app.state()
+    check("la ventana abierta sigue sirviendo (mismo token)", after.get("version") == target, after)
+    check("conserva los ajustes", after.get("settings", {}).get("theme") == "oscuro", after.get("settings"))
+    time.sleep(9)
+    leftovers = [os.path.join(root, f) for root, _, files in os.walk(APP) for f in files if f.endswith(".anterior")]
+    check("borra los archivos de la versión anterior", not leftovers, leftovers)
+    printed = subprocess.run([EXE, "--version"], capture_output=True, text=True, timeout=30).stdout.strip()
+    if sys.platform != "win32":  # en Windows el programa no tiene consola
+        check("el ejecutable en disco es el nuevo", printed.endswith(target), printed)
+    lock = json.load(open(LOCK, encoding="utf-8"))
+    status, _ = app.raw("api/quit", {})
+    check("la versión nueva cierra bien", status == 200)
+    for _ in range(60):
+        if not ping(lock["port"]):
+            break
+        time.sleep(0.5)
+
+
+def main_test():
+    model_port = free_port()
+    python = sys.executable
+    model = subprocess.Popen([python, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_model.py"), str(model_port)])
+    time.sleep(1.0)
+    app = App()
+    try:
+        state = app.state()
+        print("RunExecAi", state["version"], "en", state["os"])
+        check("encuentra el motor", state["engineOK"])
+        check("sin modelo configurado al primer arranque", not state["modelReady"])
+        tools = {t["id"]: t for t in state["inventory"]["tools"]}
+        print("herramientas:", {k: (v["version"], v["origin"]) for k, v in tools.items()})
+        if args.portable_python:
+            check("detecta el Python portable", tools["python"]["origin"] == "portable" and tools["python"]["ready"], tools["python"])
+        check("escribe INVENTARIO.md junto al programa", os.path.exists(os.path.join(APP, "INVENTARIO.md")))
+
+        status, _ = app.raw("api/state", headers={"X-Token": "otro"})
+        check("rechaza peticiones sin el token", status == 401, status)
+        status, _ = app.raw("api/state", headers={"Host": "ejemplo.com"})
+        check("rechaza peticiones con otro Host", status == 403, status)
+        status, _ = app.raw("api/state", headers={"Origin": "https://ejemplo.com"})
+        check("rechaza peticiones desde otra página", status == 403, status)
+
+        bad = app.call("model/test", {"URL": "http://127.0.0.1:9", "Key": "", "Model": "", "Save": True})
+        check("explica una dirección que no responde", not bad.get("ok") and bad.get("error"), bad)
+        good = app.call("model/test", {"URL": "127.0.0.1:%d" % model_port, "Key": "", "Model": "", "Save": True})
+        check("acepta el modelo y lee su memoria de trabajo", good.get("ok") and good.get("window") == 65536, good)
+        state = app.state()
+        check("queda listo y reconoce que el modelo es local", state["modelReady"] and state["modelLocal"])
+
+        created = app.call("project/create", {"parent": WORK, "name": "Encuesta 2026 ñ"})
+        check("crea un proyecto en una carpeta con espacios y acentos", created.get("ok"), created)
+        root = app.state()["project"]["root"]
+        check("deja el inventario dentro del proyecto", os.path.exists(os.path.join(root, ".runexecai", "INVENTARIO.md")))
+
+        state, encargo, asked = app.run("PRUEBA-ARCHIVO: crea el archivo y ejecuta el comando.")
+        kinds = [p["kind"] for p in asked]
+        check("en «Pregúntame todo» pide permiso para escribir y para ejecutar", kinds == ["crear", "ejecutar"], kinds)
+        check("el encargo termina", encargo["state"] == "terminado", encargo.get("error") or encargo["state"])
+        target = os.path.join(root, "prueba.txt")
+        check("el agente escribió el archivo de verdad", os.path.exists(target) and "escrito por la prueba" in open(target, encoding="utf-8").read())
+        check("el comando se ejecutó en la terminal de este sistema", "marcador-rx-5519" in encargo["result"], encargo["result"])
+        check("cuenta los tokens", encargo["tokens"] > 0 and state["session"]["contextTokens"] > 0)
+        check("marca el archivo como creado", state["marks"].get("prueba.txt", {}).get("mark") == "creo", state["marks"])
+        check("guarda las dos decisiones", len([d for d in state["session"]["decisions"] if d["kind"] == "tu"]) == 2, state["session"]["decisions"])
+        diff = app.call("diff?path=prueba.txt")
+        check("muestra qué cambió", diff.get("created") and diff.get("lines"), diff)
+
+        level = app.call("autonomy", {"level": "auto", "until": "sesion"})
+        check("pasa a automático", level.get("ok") and app.state()["level"] == "auto", level)
+        state, encargo, asked = app.run("PRUEBA-FUERA: intenta escribir fuera.", decide=lambda p: "rechazar")
+        check("aun en automático pregunta si el comando sale del proyecto", len(asked) >= 1 and asked[0].get("outside"), asked)
+        check("al rechazarlo no se escribe nada fuera", not os.path.exists(os.path.join(WORK, "fuera-rx.txt")))
+
+        state, encargo, asked = app.run("PRUEBA-ESCRIBE-FUERA: intenta crear un archivo fuera.", decide=lambda p: "una")
+        check("aun en automático pregunta por un archivo de fuera", len(asked) == 1 and asked[0].get("inside") is False, asked)
+        check("y aunque se apruebe, el motor no escribe fuera del proyecto", not os.path.exists(os.path.join(WORK, "fuera-wf.txt")), encargo["result"])
+
+        state, encargo, asked = app.run("PRUEBA-PYTHON: ejecuta Python.")
+        check("en automático no pregunta por un comando del proyecto", not asked, asked)
+        check("Python corre y devuelve el resultado", "42" in encargo["result"], encargo["result"])
+        if args.portable_python:
+            runtime = os.path.join(APP, "runtime").lower()
+            line = [l for l in encargo["result"].splitlines() if "ejecutable=" in l]
+            check("el Python que corre es el portable", bool(line) and runtime in line[0].lower().replace("/", os.sep), encargo["result"])
+
+        plan = app.call("undo", {"N": 1})
+        check("deshacer devuelve la carpeta a como estaba", "error" not in plan and not os.path.exists(target), plan)
+        check("lo deshecho queda en la papelera del proyecto", os.path.isdir(os.path.join(root, ".runexecai", "papelera")))
+
+        check("cierra la sesión y abre otra", app.call("session/new", {}).get("ok"))
+        title = ""
+        for _ in range(60):
+            sessions = app.call("sessions")
+            closed = [s for s in sessions if not s["current"]]
+            if closed:
+                detail = app.call("session?id=" + closed[0]["id"])
+                if not detail.get("provisional") and not detail.get("summarizing"):
+                    title = detail.get("title", "")
+                    break
+            time.sleep(0.5)
+        check("el modelo escribe el resumen de la sesión cerrada", title == "Prueba de humo", title)
+        check("la sesión nueva vuelve a «Pregúntame todo»", app.state()["level"] == "todo")
+
+        app.call("settings", {"theme": "oscuro", "maxSteps": 25})
+        saved = json.load(open(os.path.join(APP, "data", "runexecai.json"), encoding="utf-8"))
+        check("guarda los ajustes en la carpeta del programa", saved.get("theme") == "oscuro" and saved.get("maxSteps") == 25, saved)
+        check("no guarda nada fuera de su carpeta y del proyecto", sorted(os.listdir(WORK)) == ["Encuesta 2026 ñ"], os.listdir(WORK))
+    finally:
+        closed = app.quit()
+        model.kill()
+    check("se cierra al pedírselo", closed)
+    check("libera el puerto y borra su candado", not os.path.exists(LOCK))
+
+
+if args.update_to:
+    update_test(args.update_to)
+else:
+    main_test()
+print()
+if failures:
+    print("FALLARON %d comprobaciones: %s" % (len(failures), "; ".join(failures)))
+    sys.exit(1)
+print("Todas las comprobaciones pasaron.")

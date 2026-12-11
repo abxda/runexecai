@@ -1,0 +1,19 @@
+RunExecAi
+Copyright 2026 Los autores de RunExecAi
+
+Este producto se distribuye bajo la Licencia Apache, versión 2.0 (archivo LICENSE).
+
+Los paquetes publicados incluyen, en la carpeta "engine", el agente Zero:
+
+  Zero — https://github.com/Twigpine/zero
+  Licencia MIT. El texto completo y el aviso de derechos están en
+  third_party/zero/LICENSE (en los paquetes: engine/LICENSE).
+
+  RunExecAi usa una variante de Zero con modo "lean", mantenida en
+  https://github.com/abxda/zero (rama lean). Sus cambios respecto al original
+  están descritos en el archivo LEAN.md de esa rama. RunExecAi no está afiliado
+  al proyecto Zero ni cuenta con su respaldo.
+
+La carpeta "runtime", cuando el usuario la añade, contiene programas de terceros
+(Python, R, Go, Git, GCC y sus paquetes), cada uno bajo su propia licencia.
+RunExecAi no los distribuye.
