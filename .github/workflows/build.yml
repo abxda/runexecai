@@ -42,7 +42,7 @@ jobs:
           GOOS=windows go vet ./...
           go test ./...
       - name: Empaquetar
-        run: scripts/package.sh "${{ steps.v.outputs.version }}"
+        run: bash scripts/package.sh "${{ steps.v.outputs.version }}"
       - uses: actions/upload-artifact@v4
         with:
           name: paquetes
