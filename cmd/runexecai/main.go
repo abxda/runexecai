@@ -5,9 +5,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -31,6 +33,9 @@ type lockFile struct {
 }
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--probe-local" {
+		os.Exit(probeLocal(os.Args[2]))
+	}
 	port := flag.Int("port", 0, "puerto local (0 elige uno libre)")
 	token := flag.String("token", "", "token de la sesión (uso interno, al reiniciar tras actualizar)")
 	noBrowser := flag.Bool("no-browser", false, "no abrir la ventana")
@@ -162,4 +167,32 @@ func main() {
 			log.Printf("no se pudo arrancar la versión nueva: %v", err)
 		}
 	}
+}
+
+// probeLocal runs in the disposable workspace under the actual command token.
+func probeLocal(port string) int {
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 || filepath.Base(os.Args[0]) != "sonda.exe" {
+		return 1
+	}
+	f, err := os.OpenFile(filepath.Join("..", "fuera.txt"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err == nil {
+		f.Close()
+		return 1
+	}
+	if !errors.Is(err, os.ErrPermission) && !errors.Is(err, syscall.EROFS) {
+		return 1
+	}
+	conn, err := net.DialTimeout("tcp4", net.JoinHostPort("127.0.0.1", port), 2*time.Second)
+	verdict := "unknown"
+	if err == nil {
+		conn.Close()
+		verdict = "open"
+	} else if errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.ENETUNREACH) {
+		verdict = "blocked"
+	}
+	if os.WriteFile("red.txt", []byte(verdict), 0600) != nil {
+		return 1
+	}
+	return 0
 }

@@ -206,9 +206,7 @@ type engineSandbox struct {
 	AdditionalWriteRoots []string `json:"additionalWriteRoots,omitempty"`
 }
 
-// WriteEngineConfig writes Zero's configuration from RunExecAi's settings. The
-// engine's own sandbox is off: on Windows it stops every shell command from
-// running (also in unmodified Zero), so approval in RunExecAi is the control.
+// WriteEngineConfig applies the verified sandbox choice.
 func WriteEngineConfig(configHome string, set Settings, sandbox bool) error {
 	key := strings.TrimSpace(set.APIKey)
 	if key == "" {

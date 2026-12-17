@@ -60,12 +60,11 @@ LO QUE CONVIENE SABER
   - El agente trabaja dentro de la carpeta del proyecto. Sus herramientas de
     archivos no escriben fuera de ella (ni de las que añadas en Ajustes), y
     cada comando te pide permiso.
-  - Al abrir, RunExecAi comprueba si el aislamiento del sistema funciona en tu
-    equipo. La cabecera lo dice: "Comandos aislados" (un comando no puede
-    escribir fuera del proyecto ni usar la red) o "Sin aislamiento" (un
-    comando que apruebes corre con tu cuenta; RunExecAi te vuelve a preguntar
-    si nombra una ruta de fuera, pero no puede vigilar lo que haga por
-    dentro). En Windows, hoy, es "Sin aislamiento".
+  - Al abrir, RunExecAi prueba la escritura dentro y fuera de una carpeta
+    y una conexión local. Con «Solo archivos» cuenta con que un comando
+    puede usar la red. Sin aislamiento puede escribir con los permisos
+    de tu cuenta. En las pruebas de Windows con aislamiento, Python, R y
+    Git no arrancaron. Consulta el resultado en Permisos.
   - Lo que encargas y lo que el agente lee viaja al servidor del modelo que
     configures. Si está en tu red, no sale de ella.
   - La búsqueda web viene apagada. Si la enciendes (solo dura la sesión), cada

@@ -736,6 +736,9 @@ func (a *App) ensureEngine(ctx context.Context) (*acp.Client, string, error) {
 	cmd := exec.Command(a.EnginePath, args...)
 	cmd.Dir = root
 	cmd.Env = AgentEnv(inv, a.DataDir)
+	if isolated {
+		cmd.Env = isolationEnv(cmd.Env, root, a.DataDir)
+	}
 	hideWindow(cmd)
 	client, err := acp.Start(cmd, a)
 	if err != nil {
@@ -781,6 +784,9 @@ func (a *App) preambleLocked() string {
 	switch runtime.GOOS {
 	case "windows":
 		system, shell = "Windows", "PowerShell"
+		if a.isolationActiveLocked() {
+			shell = "cmd.exe"
+		}
 	case "darwin":
 		system = "macOS"
 	case "linux":

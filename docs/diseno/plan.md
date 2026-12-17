@@ -1,0 +1,29 @@
+# Trabajo para 0.4.0
+
+Base ead4005 y motor e165b9f1. La mochila publicada queda intacta.
+
+1. Medir primero en Windows de escritorio con PowerShell 5.1. El gestor elige el nivel sin administrador por ausencia del marcador, pero basta la existencia del archivo para elegir el nivel superior. Separar la identidad de los filtros del plan de cada carpeta. Mantener el rechazo estricto si se exige protección. MSYS usa permisos explícitos en objetos de comunicación, por lo que cambiar la lista predeterminada no basta. Ningún SID amplio. Probar escritura y conexión a un oyente local por separado. Una prueba inconclusa no acredita bloqueo.
+2. Conservar la evidencia en cada paso. Separar solicitud, aprobación, ejecución y resultado. Mostrar nivel comprobado y configuración por separado. Los cambios de motor esperan al reposo.
+3. Comprobar las raíces efectivas antes de activar. ZERO_SKILLS_DIR no suprime AgentsDir. La herramienta vuelve a leer el disco en cada consulta. Exigir aprobación del contenido exacto, también para fuentes externas. Medir el primer mensaje antes de decidir la selección.
+4. Análisis opcional cancelable en reposo. Solo extractos limpios, nunca resultados de herramientas. Una propuesta espera revisión. Sin reproducción ni intercambio, verificada queda en falso.
+5. ACP acepta el campo de servidores pero no lo consume. Verificar la selección de herramientas y el permiso previo con un servidor de prueba antes de ofrecer conexiones.
+
+Para cada paquete, comprobar los eventos con el modelo simulado y registrar límites. Si falta una garantía en el protocolo, detener la integración que la necesita.
+
+## Resultados del paquete 1
+
+La prueba de escritorio con PowerShell 5.1 falló al iniciar CLR con 80070005. No se concedieron permisos al almacén criptográfico. Con cmd, el ayudante real recibió una denegación al crear fuera, escribió dentro y conectó a 127.0.0.1. La prueba solo mide esa conexión. No se hizo una preparación elevada ni se verificó WFP. El directorio compartido de preparación de esta instalación es data/aislamiento-windows. Para usar el mismo marcador con el motor, ZERO_WINDOWS_SANDBOX_HOME debe apuntar a esa carpeta.
+
+La lista original ya incluía el SID de inicio de sesión. Al reemplazarlo en la DACL predeterminada por una capacidad y retirarlo de la lista restringida, R dejó de arrancar. No se amplió la lista para recuperar compatibilidad. La prueba TestPortableCommands con ZERO_TEST_RUNTIME y ZERO_WINDOWS_COMMAND_RUNNER_EXE dio 0xc0000142 para Python, R y Git. Go y GCC respondieron a la consulta de versión. TestWindowsBackpack por sí sola ejecuta cmd directamente sin el token.
+
+En Windows pasaron gofmt, go vet para Windows y Linux, go test ./... y, en el motor, go test -count=1 ./internal/sandbox con TEMP y TMP en un directorio de prueba. Dos ejecuciones redundantes de Go siguieron consumiendo CPU después de terminar el proceso de pruebas y se detuvieron. smoke.py y ui.mjs fallaron al esperar 42 de Python. La prueba oculta que usa Python no acredita el bloqueo cuando Python no arranca. La sonda compilada sí verifica la denegación. Linux y el servidor de CI no se ejecutaron.
+
+## Límite de ACP encontrado al preparar el paquete 2
+
+En Zero, internal/agent/loop.go invoca OnToolCall antes de executeToolCall en la ruta normal. Una llamada rechazada también genera ese evento. Para lecturas paralelas, el resultado incluso puede estar precalculado. internal/acp/agent.go envía los avisos de llamada y resultado. internal/tools/exec_command.go incorpora los datos del aislamiento a Meta, pero internal/acp/translate.go en toolCallResult transmite estado, contenido y ubicaciones sin esos datos. La aprobación tampoco demuestra que CreateProcessAsUser haya tenido éxito.
+
+La sonda acredita una capacidad del equipo. No permite afirmar el nivel efectivo de un comando concreto. Para mostrar «Comando aislado» mientras corre y conservar el nivel real en Step se necesita un aviso del motor posterior al arranque, vinculado al identificador de llamada, con el nivel efectivo y cualquier salida del aislamiento. El resultado debe conservar esos datos. No se debe analizar la salida del comando para obtenerlos, porque la controla el programa ejecutado. Por la restricción sobre cambios al motor fuera del paquete 1, la implementación se detiene aquí.
+
+## Integración pendiente
+
+No publicar. Primero resolver el arranque de las herramientas, la señal de ejecución y los paquetes pendientes. Subir únicamente trabajo/windows-lean9 al remoto abxda/zero antes de subir trabajo/aislamiento-040 a abxda/runexecai para que el CI encuentre engine.ref. Si cambia el motor, volver a fijar su hash y versión y repetir las pruebas. Antes de cualquier publicación debe pasar el CI de ambos sistemas. La publicación oficial requerirá autorización aparte.
