@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -186,6 +187,18 @@ func (s *Server) Serve() error {
 		}
 		ok(w)
 	})
+	api("conexion", func(w http.ResponseWriter, r *http.Request) {
+		var in core.ConnectionChange
+		if err := decode(r, &in); err != nil {
+			fail(w, err)
+			return
+		}
+		if err := s.App.ChangeConnection(in); err != nil {
+			fail(w, err)
+			return
+		}
+		ok(w)
+	})
 	api("habilidad", func(w http.ResponseWriter, r *http.Request) {
 		var in core.SkillAction
 		if err := decode(r, &in); err != nil {
@@ -327,6 +340,7 @@ func (s *Server) Serve() error {
 		}
 	})
 	api("quit", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 4096))
 		ok(w)
 		if s.OnQuit != nil {
 			go s.OnQuit()

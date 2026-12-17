@@ -28,6 +28,8 @@ PORT = int(sys.argv[1])
 PYTHON = "python" if sys.platform == "win32" else "python3"
 MARKER = "marcador-rx-5519"
 SCRIPTS = {
+    "PRUEBA-LENTA": [("exec_command", {"cmd": "reloj.exe --delay" if sys.platform == "win32" else "./reloj.exe --delay"})],
+    "PRUEBA-CONEXION": [("mcp_prueba_echo", {"text":"saludo"})],
     "PRUEBA-HABILIDAD": [("skill", {"name": "ordenar-00"})],
     "PRUEBA-ARCHIVO": [
         ("write_file", {"path": "prueba.txt", "content": "escrito por la prueba\n"}),

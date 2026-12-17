@@ -73,3 +73,17 @@ LO QUE CONVIENE SABER
     nada tuyo. Se apaga en Ajustes > Actualizaciones.
 
 Licencia Apache 2.0. Código y versiones: https://github.com/abxda/runexecai
+
+HABILIDADES Y CONEXIONES EN PRUEBAS
+
+  En Habilidades puedes guardar instrucciones para tareas repetidas. Empiezan
+  pausadas. Al activarlas, la IA puede leerlas sin recibir permisos nuevos.
+
+  Las propuestas automáticas vienen apagadas. Si las enciendes, se revisan
+  encargos de proyectos recientes. Incluso con la comparación local se envían
+  ejemplos limpios al servidor del modelo para redactar una propuesta.
+
+  En Ajustes puedes guardar conexiones. Elige solo programas de confianza.
+  Al encender una conexión se puede iniciar el programa o contactar al servicio
+  para consultar sus acciones. Cada uso te pedirá permiso. Deshacer archivos
+  no anula una acción realizada en un servicio externo.

@@ -191,6 +191,12 @@ func probeLocal(port string) int {
 	} else if errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.ENETUNREACH) {
 		verdict = "blocked"
 	}
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		ns, nsErr := os.Readlink("/proc/self/ns/net")
+		if host := os.Getenv("RUNEXECAI_PROBE_NS"); nsErr == nil && host != "" && host != ns {
+			verdict = "blocked"
+		}
+	}
 	if os.WriteFile("red.txt", []byte(verdict), 0600) != nil {
 		return 1
 	}

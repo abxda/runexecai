@@ -140,3 +140,19 @@ Windows x64 y Linux x64. macOS no tiene paquete todavía; el código no tiene na
 ## Licencia
 
 [Apache 2.0](LICENSE). El motor incluido en los paquetes es Zero, bajo licencia MIT ([texto](third_party/zero/LICENSE)); ver [NOTICE](NOTICE). RunExecAi no está afiliado al proyecto Zero.
+
+## Pruebas de 0.4.0
+
+La franja superior separa lo que está disponible de lo que el agente usa. Al pulsar el escudo puedes revisar la prueba de escritura y cambiar la protección para el próximo encargo. En la bitácora, pulsa un contador para ver solo esos pasos. Un permiso rechazado no cuenta como ejecución.
+
+### Habilidades
+
+En **Habilidades** puedes guardar una instrucción corta. Empieza pausada. Al activarla podrá consultarse en tus proyectos, sin permisos nuevos. Se guardan en `data/habilidades`. Se eligen hasta tres según las palabras de tu encargo. El texto completo se entrega al consultarlo. Los ejemplos y las cifras de uso quedan en el equipo.
+
+**Habilidades automáticas** empieza apagado. Tras un minuto sin encargos, examina textos y tipos de pasos de los proyectos recientes. No usa las respuestas de las herramientas. Elimina datos reconocibles, pero puede quedar información sensible. En modo local compara en el equipo y envía ejemplos limpios al servidor del modelo para redactar la propuesta. En modo de red también envía los extractos para compararlos. Para el modo local hace falta instalar por separado el servidor y los pesos descritos en [el diseño](docs/diseno/plan.md). Revisa cada propuesta antes de activarla.
+
+### Conexiones
+
+En **Ajustes → Conexiones (MCP)** registra un programa de confianza o una dirección HTTPS y las acciones que ofrece. Se guarda apagada. Elige las acciones y enciéndela para la sesión. El programa puede arrancar y consultar el catálogo en cada encargo. Cada llamada requiere tu permiso, también en Automático. Revisa el destino y los datos antes de permitirla. El texto de respuesta procede de otra aplicación. Deshacer un encargo no revierte acciones en otros servicios.
+
+![Permiso de una conexión local](docs/img/permiso-conexion.png)

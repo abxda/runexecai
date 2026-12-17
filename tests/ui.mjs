@@ -2,8 +2,8 @@
 // en Chrome o Edge sin ventana, contra el modelo simulado. Deja capturas.
 //
 //   node tests/ui.mjs <carpeta RunExecAi> <carpeta de trabajo> <carpeta de capturas>
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { spawn, execFileSync } from 'node:child_process';
+import { writeFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,8 @@ const model = spawn(win ? 'python' : 'python3', [join(here, 'fake_model.py'), St
 
 const lockPath = join(appDir, 'data', 'runexecai.lock');
 rmSync(lockPath, { force: true });
+mkdirSync(dirname(lockPath), {recursive:true});
+if (!existsSync(join(dirname(lockPath),'runexecai.json'))) writeFileSync(join(dirname(lockPath),'runexecai.json'),JSON.stringify({updateCheck:false}));
 const app = spawn(join(appDir, win ? 'runexecai.exe' : 'runexecai'), ['--no-browser'], { stdio: 'ignore' });
 for (let i = 0; i < 150 && !existsSync(lockPath); i++) await sleep(200);
 await sleep(300);
@@ -114,6 +116,43 @@ await step('deshacer un encargo', async () => {
   await b.js(`[...document.querySelectorAll('[data-a=undo]')][0].click()`); await b.until(says('No deshacer'), 6000); await shot('14-deshacer');
   await b.click('[data-a=confirmundo]'); await b.until(says('deshecho'), 8000);
   await b.until(`![...document.querySelectorAll('.tree [data-a=select]')].some(e => e.innerText.includes('prueba.txt'))`, 8000);
+});
+const post = (path, body) => b.js(`fetch('/api/' + ${JSON.stringify(path)}, {method:'POST',headers:{'X-Token':${JSON.stringify(lock.token)},'Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}}).then(r=>r.json())`);
+const submit = async text => { await b.type('#composer',text); await b.key('#composer','Enter'); };
+const server = join(appDir, 'simulador.exe');
+await step('una habilidad solo cuenta cuando se consulta', async () => {
+  await post('habilidad',{action:'crear',name:'ordenar-00',description:'Ordenar recibos',body:'Revisa las fechas.'});
+  await post('habilidad',{action:'activar',name:'ordenar-00'});
+  await b.until(says('1 disponible'),7000);
+  await submit('PRUEBA-HABILIDAD');
+  await b.until(says('1 habilidad consultada'),45000);
+  await b.click('[data-kind=habilidad]');
+  await b.until(says('Consultó la habilidad ordenar-00'),5000); await shot('16-consulta');
+});
+await step('el comando se anuncia tras el permiso',async()=>{
+  execFileSync('go',['build','-o',server,'./tests/fake_mcp'],{cwd:dirname(here)});
+  copyFileSync(server,join(workDir,'Proyecto de prueba','reloj.exe'));
+  await submit('PRUEBA-LENTA');
+  await b.until(`!!document.querySelector('.ask')`,30000);
+  if (await b.js(`!!document.querySelector('.status-item.using')`)) throw new Error('inicio antes del permiso');
+  await b.click('.ask [data-d=una]');
+  await b.until(`!!document.querySelector('.status-item.using') && document.body.innerText.includes('Ahora')`,15000);
+  await shot('17-comando');
+  await b.until(idle,30000);
+});
+await step('la conexión muestra destino, permiso y uso',async()=>{
+  await post('conexion',{operacion:'crear',nombre:'prueba',direccion:server,acciones:[{nombre:'echo',etiqueta:'Repetir texto'}]});
+  await post('conexion',{operacion:'encender',nombre:'prueba',encendidas:['echo']});
+  await b.until(says('1 encendida'),5000);
+  await submit('PRUEBA-CONEXION');
+  await b.until(says('Contenido que se enviaría'),45000);
+  await shot('18-permiso-conexion');
+  await b.click('.ask [data-d=una]');
+  await b.until(says('Usando: prueba'),10000); await shot('19-conexion');
+  await b.until(says('1 uso de conexión'),30000);
+  await b.click('[data-kind=conexion]');
+  await b.until(says('Usó la conexión prueba'),5000);
+  await shot('20-resumen');
 });
 await step('sin errores en el navegador', async () => { if (b.errors.length) throw new Error(b.errors.join(' | ')); });
 

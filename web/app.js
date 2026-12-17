@@ -226,14 +226,19 @@ function activity(st) {
   return '';
 }
 
+const enabledConnections = () => S.conexiones.filter(c => c.encendidas?.length);
+function connectionStatus() {
+  const list = enabledConnections();
+  return list.length ? plural(list.length, 'encendida', 'encendidas') + (list.some(c => c.deRed) ? ' · incluye de red' : '') : 'Ninguna';
+}
 function statusStrip() {
   const st = liveStep();
   const item = (icon, name, value, live, action, warn) =>
     `<button class="status-item ${live ? 'using' : ''} ${warn ? 'caution' : ''}" data-a="${action}" aria-label="${esc(name + ': ' + (live || value))}">${icon}<span>${live ? esc(live) : `<b>${name}</b> · ${esc(value)}`}</span></button>`;
   return `<div class="status-strip" aria-live="polite">
-    ${item(I.shield, 'Aislamiento', levelText(), st?.ejecucion && activity(st), 'isopanel', st?.ejecucion === 'fuera' || !S.isolation.active)}
+    ${item(I.shield, 'Aislamiento', levelText() + (enabledConnections().some(c => !c.deRed) ? (S.isolation.active ? ' · conexión local con protección sin verificar' : ' · conexión local sin aislamiento') : ''), st?.ejecucion && activity(st), 'isopanel', st?.ejecucion === 'fuera' || !S.isolation.active)}
     ${item(I.book, 'Habilidades', activeSkills().length ? plural(activeSkills().length, 'disponible', 'disponibles') : 'Ninguna', S.analisis.activo ? 'Analizando tus encargos' + (S.analisis.local ? ' · servidor local iniciado' : '') : st?.habilidad && activity(st), 'skills')}${S.analisis.activo ? '<button class="btn btn-s" data-a="analysis" data-mode="">Pausar</button>' : ''}
-    ${item(I.globe, 'Conexiones', 'Ninguna', st?.conexion && activity(st), 'connections', st?.deRed)}
+    ${item(I.globe, 'Conexiones', connectionStatus(), st?.conexion && activity(st), 'connections', st?.deRed)}
   </div>${ui.isopanel ? `<div class="iso-panel">${isolationCard()}</div>` : ''}`;
 }
 
@@ -273,7 +278,7 @@ function agentHead() {
   const a = S.agent, s = S.session;
   const e = s.encargos.find((x) => x.n === a.encargo);
   const running = S.running;
-  const names = { listo: 'Listo', preparando: 'Preparando', pensando: 'Pensando', respondiendo: 'Escribiendo la respuesta', leyendo: 'Leyendo', escribiendo: 'Escribiendo un archivo', ejecutando: 'Ejecutando', buscando: 'Buscando en internet', espera: 'Espera tu decisión', terminado: 'Terminado', detenido: 'Detenido', error: 'No pudo terminar' };
+  const names = { conexion: 'Usando una conexión', habilidad: 'Consultando una habilidad', listo: 'Listo', preparando: 'Preparando', pensando: 'Pensando', respondiendo: 'Escribiendo la respuesta', leyendo: 'Leyendo', escribiendo: 'Escribiendo un archivo', ejecutando: 'Ejecutando', buscando: 'Buscando en internet', espera: 'Espera tu decisión', terminado: 'Terminado', detenido: 'Detenido', error: 'No pudo terminar' };
   let mark = `<span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--line-2);display:inline-block"></span>`;
   let color = 'var(--ink)';
   if (a.kind === 'espera') { mark = `<span class="pulse" style="width:10px;height:10px;border-radius:50%;background:var(--amber-bar);display:inline-block"></span>`; color = 'var(--amber)'; }
@@ -366,13 +371,18 @@ function stepLine(e, st) {
     const label = st.ejecucion ? (live ? 'Ejecutando un comando' : 'Ejecutó un comando') : wait ? 'Quiere ejecutar un comando' : st.state === 'rechazado' ? 'Comando rechazado' : live ? 'Preparando un comando' : 'Comando sin inicio confirmado';
     text = label + (st.ejecucion ? ` <span class="${st.ejecucion === 'fuera' ? 'caution' : 'soft'}">· ${st.ejecucion === 'fuera' ? 'fuera del aislamiento' : 'aislado · ' + (st.ejecucion === 'archivos-red' ? 'archivos y red' : 'solo archivos')}</span>` : '');
   }
-  else if (st.kind === 'habilidad') text = `${I.book} ${live ? 'Consultando' : st.state === 'hecho' ? 'Consultó' : 'No pudo consultar'} la habilidad ${esc(st.habilidad)}`;
+  else if (st.kind === 'conexion') {
+    const label = st.conexion ? (live ? 'Usando' : 'Usó') : st.state === 'rechazado' ? 'Rechazaste' : wait ? 'Quiere usar' : 'Solicitud para';
+    text = `${I.globe} ${label} la conexión ${esc(st.conexion || st.path || '')}: ${esc(st.cmd || '')} <span class="${st.deRed ? 'caution' : 'soft'}">· ${st.deRed ? 'De red' : 'Local'}</span>`;
+  }
+  else if (st.kind === 'habilidad') text = `${I.book} ${live ? 'Consultando' : st.state === 'hecho' ? 'Consultó' : 'No pudo consultar'} la habilidad ${esc(st.habilidad || st.path)}`;
   else if (st.kind === 'web') text = `${wait ? 'Quiere buscar en internet' : live ? 'Buscando en internet' : 'Buscó en internet'}: «${esc(st.cmd)}»`;
   else if (st.kind === 'permiso') text = 'Pidió más acceso';
   const hows = { 'una vez': 'lo permitiste una vez', 'sesión': 'lo permitiste para esta sesión', 'sin preguntar': 'sin preguntar, por tu nivel de autonomía', regla: 'permitido por tu regla de esta sesión', rechazado: 'lo rechazaste' };
   let note = st.how && st.state !== 'espera' ? ` <span class="muted">· ${hows[st.how] || esc(st.how)}</span>` : '';
   if (!st.ejecucion && st.escalated === 'fuera') note += ' <span style="color:var(--amber)">· pidió salir del aislamiento</span>';
   else if (st.escalated === 'mas') note += ' <span style="color:var(--amber)">· con más acceso</span>';
+  if (st.state === 'fallo' && st.title?.startsWith('Windows no pudo iniciar')) note += ` <span class="caution">${esc(st.title)}</span>`;
   if (st.state === 'fallo') note += ' <span style="color:var(--red)">· no salió bien</span>';
   let mk = `<span style="color:var(--green);display:inline-flex">${I.check}</span>`;
   if (live) mk = spinner(14);
@@ -386,6 +396,7 @@ function stepLine(e, st) {
   if (has && open) {
     if (st.cmd) extra += `<div class="pre mono">${esc(st.cmd)}</div>`;
     if (st.preview) extra += `<div class="pre mono">${esc(st.preview)}</div>`;
+    if (st.conexion) extra += `<div class="small muted">Aprobaste este uso${st.ended ? ' · ' + ((Date.parse(st.ended)-Date.parse(st.started))/1000).toFixed(1) + ' s' : ''} · Respuesta de origen externo</div>`;
     if (st.output) extra += `<div class="pre mono">${esc(st.output)}</div>`;
   }
   const when = live ? `<strong style="color:var(--accent)" data-since="${esc(st.started)}"></strong>` : hhmm(st.ended || st.started);
@@ -394,7 +405,7 @@ function stepLine(e, st) {
 
 function askPanel(p) {
   const root = S.project.root;
-  const titles = { ejecutar: p.escalation === 'fuera' ? 'Quiere ejecutar un comando fuera del aislamiento' : 'Va a ejecutar un comando', crear: 'Va a crear un archivo', cambiar: 'Va a cambiar un archivo', web: 'Quiere buscar en internet', otro: 'Pide permiso para algo más' };
+  const titles = { conexion: 'Quiere usar una conexión', ejecutar: p.escalation === 'fuera' ? 'Quiere ejecutar un comando fuera del aislamiento' : 'Va a ejecutar un comando', crear: 'Va a crear un archivo', cambiar: 'Va a cambiar un archivo', web: 'Quiere buscar en internet', otro: 'Pide permiso para algo más' };
   let body = '';
   if (p.kind === 'ejecutar') {
     body = `<div class="pre mono">${esc(p.cmd)}</div><div class="small muted">Se ejecuta en <span class="mono">${esc(root)}</span></div>`;
@@ -408,6 +419,10 @@ function askPanel(p) {
     body = `<div class="pre mono">${esc(p.preview || p.tool)}</div>`;
   }
   const facts = [];
+  if (p.kind === 'conexion') {
+    body = `<strong>${esc(p.path)} · ${esc(p.cmd)}</strong><p>Contenido que se enviaría</p><div class="pre mono">${esc(p.preview)}</div>`;
+    facts.push(['Destino',p.deRed ? 'De red. Los datos saldrán del equipo.' : 'Programa local. Puede procesar los datos que le entregues.',p.deRed ? 'amber' : '']);
+  }
   if (p.kind === 'crear' || p.kind === 'cambiar') {
     facts.push(p.inside ? ['Ubicación', 'Dentro de la carpeta del proyecto', ''] : ['Ubicación', 'Fuera de la carpeta del proyecto', 'amber']);
   }
@@ -481,7 +496,7 @@ ${s.carriedSummary ? `<div class="card sec"><div class="lbl">El agente parte de 
   patch($('#log'), log);
   patch($('#queue'), S.queue.length ? `<div style="padding:6px 24px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="lbl">En cola</span>${S.queue.map((q, i) => `<span class="chip" title="${esc(q)}"><span class="ell" style="max-width:320px">${esc(q)}</span><button class="btn-q" style="border:0;background:none;cursor:pointer;display:inline-flex;padding:0" data-a="unqueue" data-i="${i}" aria-label="Quitar de la cola">${I.x}</button></span>`).join('')}</div>` : '');
   const box = $('#composer');
-  $('#available').textContent = `Disponible para este encargo · ${levelText()} · ${availableSkills(box.value)} · Sin conexiones`;
+  $('#available').textContent = `Disponible para este encargo · ${levelText()} · ${availableSkills(box.value)} · Conexiones: ${enabledConnections().map(c=>c.nombre).join(', ') || 'ninguna'}`;
   box.placeholder = S.running ? 'El siguiente encargo empezará cuando termine el actual…' : 'Describe lo que necesitas con tus palabras…';
   $('#send-label').textContent = S.running ? 'Añadir a la cola' : 'Enviar encargo';
   if (S.pending && ui.lastPending !== S.pending.id) {
@@ -744,6 +759,30 @@ function drawInicio() {
 <details class="card"><summary>Herramientas · ${S.toolsReady} de ${S.inventory.tools.length} listas</summary>${toolsList()}<p class="small muted">RunExecAi ${esc(S.version)} · ${esc(S.appDir)}</p></details></div></div>`);
 }
 
+function connectionSettings() {
+  const cards = S.conexiones.map(c => {
+    const on = !!c.encendidas?.length;
+    return `<article class="card sec">
+      <div class="row"><strong class="grow">${esc(c.nombre)}</strong><span class="chip ${c.deRed ? 'amber' : ''}">${c.deRed ? 'De red' : 'Local'}</span> ${on ? 'Encendida para esta sesión' : 'Apagada'}</div>
+      <div class="small soft" style="overflow-wrap:anywhere">${esc(c.direccion)} ${esc((c.argumentos || []).join(' '))}</div>
+      ${c.acciones.map(action => `<label><input type="checkbox" value="${esc(action.nombre)}" ${c.encendidas?.includes(action.nombre) ? 'checked' : ''} ${on ? 'disabled' : ''}> ${esc(action.etiqueta)} <span class="small muted">(${esc(action.nombre)})</span></label>`).join('')}
+      <p class="small muted">${c.tokens ? '≈' + num(c.tokens) + ' tokens de descripción de acciones, según el último registro.' : 'La estimación se mostrará cuando el motor registre las acciones.'}</p>
+      <button class="btn btn-s" data-a="switchConnection" data-name="${esc(c.nombre)}" data-op="${on ? 'apagar' : 'encender'}" ${S.running || !S.project ? 'disabled' : ''}>${on ? 'Apagar' : 'Encender para esta sesión'}</button>
+    </article>`;
+  }).join('');
+  return `<section class="card sec" id="connections"><h2>Conexiones (MCP)</h2>
+    <p>Elige las acciones de un programa de confianza. Al encenderlo, el motor podrá iniciarlo para consultar sus acciones aunque no las use. Se reiniciará para el siguiente encargo. Cada uso te pedirá permiso.</p>
+    ${!S.project ? '<p>Abre un proyecto para encender una conexión.</p>' : ''}${cards || '<p class="muted">Ninguna conexión guardada.</p>'}
+    <details><summary>Añadir conexión</summary>
+      <label>Nombre corto<input id="cx-name" placeholder="agenda"></label>
+      <label>Tipo<select id="cx-type"><option value="local">Local · programa en este equipo</option><option value="red">De red</option></select></label>
+      <label>Ruta completa del programa o dirección HTTPS<input id="cx-address"></label>
+      <label>Opciones del programa local, una por línea<textarea id="cx-args"></textarea></label>
+      <label>Acciones, una por línea. Escribe el identificador, un signo igual y el nombre sencillo<textarea id="cx-actions" placeholder="buscar = Buscar citas"></textarea></label>
+      <p class="small caution">No incluyas contraseñas. Estos datos se guardan en este equipo sin cifrar.</p>
+      <button class="btn btn-p" data-a="addConnection">Guardar apagada</button>
+    </details></section>`;
+}
 function drawAjustes() {
   const set = { ...S.settings, updateCheck: S.settings.updateCheck !== false, isolation: S.isolation.mode }, inv = S.inventory, u = S.update;
   const seg = (field, options) => `<div class="seg">${options.map(([v, n]) => `<button data-a="set" data-field="${field}" data-value="${v}" class="${String(set[field]) === String(v) ? 'on' : ''}">${n}</button>`).join('')}</div>`;
@@ -759,6 +798,7 @@ function drawAjustes() {
   else if (u.checked && new Date(u.checked).getFullYear() > 2000) upd += `<div class="small muted">Última consulta: ${hhmm(u.checked)}. ${u.reached ? 'Tienes la más reciente.' : 'No se pudo llegar a GitHub desde esta red.'}</div>`;
   patch($('#pg'), `<div><h1>Ajustes</h1><p class="small muted">Los cambios se guardan solos. Cada uno dice para qué sirve y qué valor conviene.</p></div>
 <div class="card sec"><h2>Modelo</h2>${modelFields(false)}</div>
+${connectionSettings()}
 <div class="card sec"><h2>Habilidades automáticas</h2>
 <p>Tras un minuto sin encargos se buscan tareas parecidas en los proyectos recientes. Se eliminan rutas conocidas y datos privados reconocibles. La limpieza puede dejar información sensible.</p>
 <p>En este equipo, la comparación necesita el servidor opcional en la carpeta embed. Con Servidor de la red, los extractos se envían al servidor del modelo para compararlos. En ambos modos, para redactar una propuesta se envían de cuatro a seis ejemplos limpios al servidor del modelo. Tú decides si se activa.</p>
@@ -946,7 +986,26 @@ const actions = {
     if (result) toast('Guardada en Pausadas. Revisa el texto antes de activarla.');
   },
   usedSkill(el) { ui.view = 'bitacora'; ui.openEnc.add(Number(el.dataset.n)); ui.filter = null; render(); document.querySelector('[data-a=enc][data-n="' + el.dataset.n + '"]')?.scrollIntoView({block:'center'}); },
-  connections() { toast('No hay conexiones encendidas.'); },
+  connections() { ui.view = 'ajustes'; render(); $('#connections')?.scrollIntoView({block:'start'}); },
+  async addConnection() {
+    const acciones = $('#cx-actions').value.trim().split('\n').map(line => {
+      const [key,...label] = line.split('=');
+      return {nombre:key.trim(), etiqueta:label.join('=').trim()};
+    });
+    const deRed = $('#cx-type').value === 'red';
+    const argumentos = $('#cx-args').value.split('\n').map(x => x.trim()).filter(Boolean);
+    await act('conexion', {operacion:'crear', nombre:$('#cx-name').value.trim(), deRed, direccion:$('#cx-address').value.trim(), argumentos, acciones}, 'Conexión guardada y apagada.');
+  },
+  async switchConnection(el) {
+    const nombre = el.dataset.name, operacion = el.dataset.op;
+    const encendidas = [...el.closest('article').querySelectorAll('input:checked')].map(x => x.value);
+    if (operacion === 'encender') {
+      const c = S.conexiones.find(x => x.nombre === nombre);
+      if (!encendidas.length) return toast('Selecciona al menos una acción.');
+      if (!window.confirm((c.deRed ? 'El motor se conectará a ' : 'El motor podrá iniciar el programa ') + c.direccion + ' al atender encargos durante esta sesión. Se intercambiarán datos de inicio antes de consultar una acción. Cada uso requiere tu permiso. ¿Continuar?')) return;
+    }
+    await act('conexion',{operacion,nombre,encendidas});
+  },
   enc(el) { ui.filter = null; const n = Number(el.dataset.n); ui.openEnc.has(n) ? ui.openEnc.delete(n) : ui.openEnc.add(n); render(); },
   step(el) { const k = el.dataset.key; ui.openStep.has(k) ? ui.openStep.delete(k) : ui.openStep.add(k); render(); },
   unqueue(el) { act('queue/remove', { index: el.dataset.i }); },
@@ -1033,7 +1092,7 @@ document.addEventListener('click', (ev) => {
 
 document.addEventListener('input', (ev) => {
   const el = ev.target, f = el.dataset && el.dataset.f;
-  if (el.id === 'composer') { grow(el); $('#available').textContent = `Disponible para este encargo · ${levelText()} · ${availableSkills(el.value)} · Sin conexiones`; return; }
+  if (el.id === 'composer') { grow(el); $('#available').textContent = `Disponible para este encargo · ${levelText()} · ${availableSkills(el.value)} · Conexiones: ${enabledConnections().map(c=>c.nombre).join(', ') || 'ninguna'}`; return; }
   if (!f) return;
   if (f === 'modelURL' || f === 'apiKey') { form()[f] = el.value; ui.formDirty = true; }
   else if (f === 'dirpath') ui.modal.path = el.value;

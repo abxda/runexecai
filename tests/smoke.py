@@ -54,6 +54,11 @@ class App:
     def __init__(self):
         if os.path.exists(LOCK):
             os.remove(LOCK)
+        config = os.path.join(APP,"data","runexecai.json")
+        if not args.update_to and not os.path.exists(config):
+            os.makedirs(os.path.dirname(config),exist_ok=True)
+            with open(config,"x",encoding="utf-8") as out:
+                json.dump({"updateCheck":False},out)
         self.proc = subprocess.Popen([EXE, "--no-browser"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         deadline = time.time() + 30
         while not os.path.exists(LOCK):
@@ -112,7 +117,11 @@ class App:
         raise SystemExit("el encargo no terminó a tiempo: " + json.dumps(self.state()["agent"]))
 
     def quit(self):
-        self.call("quit", {})
+        try:
+            self.call("quit", {})
+        except ConnectionResetError:
+            if self.proc.wait(timeout=5) != 0:
+                raise
         try:
             self.proc.wait(timeout=40)
         except subprocess.TimeoutExpired:
@@ -183,7 +192,7 @@ def main_test():
         print("herramientas:", {k: (v["version"], v["origin"]) for k, v in tools.items()})
         if args.portable_python:
             check("detecta el Python portable", tools["python"]["origin"] == "portable" and tools["python"]["ready"], tools["python"])
-        check("escribe INVENTARIO.md junto al programa", os.path.exists(os.path.join(APP, "INVENTARIO.md")))
+        check("escribe INVENTARIO.md en data", os.path.exists(os.path.join(APP, "data", "INVENTARIO.md")))
 
         isolation = state["isolation"]
         for _ in range(400):
@@ -313,9 +322,27 @@ def feature_test():
         check("consulta confirmada", any(s.get("habilidad") == "ordenar-00" and "revisa las fechas" in s.get("output", "") for s in job["steps"]), job)
         assert app.call("habilidad", {"action":"pausar", "name":"ordenar-00"})["ok"]
         check("rechaza enlaces", "error" in app.call("habilidad", {"action":"crear","name":"insegura","description":"Prueba","body":"Visita https://example.org"}))
+        server = os.path.join(APP,"fake_mcp.exe" if sys.platform == "win32" else "fake_mcp")
+        subprocess.run(["go","build","-o",server,"./tests/fake_mcp"], check=True)
+        outside = os.path.join(WORK, "prueba-local.txt")
+        c = {"nombre":"prueba", "direccion":server, "argumentos":[outside], "acciones":[{"nombre":"echo","etiqueta":"Repetir texto"}]}
+        assert app.call("conexion", dict(c,operacion="crear"))["ok"]
+        assert not app.state()["conexiones"][0].get("encendidas")
+        assert app.call("conexion", {"nombre":"prueba","operacion":"encender","encendidas":["echo"]})["ok"]
+        app.call("autonomy", {"level":"auto","until":"sesion"})
+        state,job,asked=app.run("PRUEBA-CONEXION",decide=lambda p:"rechazar")
+        check("consulta permiso incluso en automático",len(asked)==1 and asked[0]["kind"]=="conexion" and json.loads(asked[0]["preview"])=={"text":"saludo"},[asked,job])
+        check("un rechazo no cuenta como uso",not os.path.exists(outside) and not any(s.get("conexion") for s in job["steps"]))
+        state,job,asked=app.run("PRUEBA-CONEXION")
+        check("mide las acciones registradas", state["conexiones"][0].get("tokens",0)>0, state["conexiones"][0])
+        print("Servidor local:",job["result"][:180])
+        check("conexión autorizada",len(asked)==1 and "ECO saludo" in job["result"] and any(s.get("conexion")=="prueba" for s in job["steps"]),job)
+        assert app.call("conexion",{"nombre":"prueba","operacion":"apagar"})["ok"]
     finally:
-        app.quit()
-        model.kill()
+        try:
+            app.quit()
+        finally:
+            model.kill()
 
 
 if args.features:

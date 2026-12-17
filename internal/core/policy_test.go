@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -84,5 +85,15 @@ func TestWithin(t *testing.T) {
 	}
 	if within(root, filepath.Join(root, "..", "otro")) || within(root, root+"-vecino") {
 		t.Error("lo de fuera no debe contar como dentro")
+	}
+}
+
+func TestConnectionRequestsEveryTime(t *testing.T) {
+	a := &App{level: LevelAuto}
+	for _, kind := range []string{"execute", "edit", "other"} {
+		ask := a.describeLocked(toolCallView{Kind: kind, Meta: map[string]json.RawMessage{toolNameKey: json.RawMessage(`"mcp_prueba_echo"`)}})
+		if a.policyLocked(ask) != "" || ask.isExec || ask.isWrite {
+			t.Fatal("connection covered by unrelated rule")
+		}
 	}
 }

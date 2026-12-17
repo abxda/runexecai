@@ -204,6 +204,9 @@ func probeIsolation(enginePath, dataDir string, env []string) (level, backend, d
 	}
 	env = setEnv(env, "ZERO_CONFIG_HOME", config)
 	env = isolationEnv(env, work, dataDir)
+	if ns, err := os.Readlink("/proc/self/ns/net"); err == nil {
+		env = setEnv(env, "RUNEXECAI_PROBE_NS", ns)
+	}
 	env = setEnv(env, "XDG_DATA_HOME", filepath.Join(base, "datos"))
 
 	run := func(timeout time.Duration, args ...string) (string, error) {
