@@ -1,0 +1,80 @@
+# Mochila de desarrollo para Linux x64
+
+Estos guiones construyen la mochila de Linux: Python, R, Go, Git y GCC en una
+sola carpeta que funciona donde se descomprima, sin instalar nada en el equipo.
+Lleva las mismas series de versiones y los mismos paquetes de Python que la
+mochila 6.0 de Windows, y todos sus paquetes de R.
+
+    scripts/mochila-linux/construir.sh /ruta/de/trabajo
+
+Hace falta `podman` o `docker` (`CONTENEDOR=docker`), unos 12 GB libres y red.
+El resultado es `Mochila-Linux-x64-<versión>.zip`, que se instala desde
+RunExecAi con **Elegir ZIP…**, igual que la de Windows.
+
+## De dónde sale cada herramienta
+
+| Herramienta | Origen | Qué se hace aquí |
+|---|---|---|
+| Python | [python-build-standalone](https://github.com/astral-sh/python-build-standalone), sin modificar | Se instalan los paquetes de `python-paquetes.txt` con ruedas binarias |
+| R | [Compilación portable de Posit](https://github.com/rstudio/r-builds#portable-builds-experimental), sin modificar | Se instalan los paquetes de `r-paquetes.txt` como binarios portables |
+| Go | Distribución oficial, sin modificar | Nada |
+| Git | Fuentes originales | Se compila reubicable, con curl, OpenSSL y zlib dentro |
+| GCC | Fuentes originales de GCC, binutils y make | Se compila con una raíz de sistema propia (C, C++ y Fortran) |
+
+Todo se compila o se instala dentro de la imagen `manylinux_2_28` (glibc 2.28).
+Por eso la mochila sirve en cualquier distribución con glibc 2.28 o posterior:
+RHEL 8, Debian 10, Ubuntu 20.04 y las que vinieron después.
+
+`versiones.env` fija cada versión y su dirección. `descargas.sha256` guarda la
+huella de cada descarga, y `construir.sh` no usa ninguna sin comprobarla.
+
+## Decisiones que conviene conocer
+
+- **GCC lleva su propia raíz de sistema** (`gcc/sysroot`), con las cabeceras y
+  bibliotecas de glibc 2.28 y del núcleo. Así compila en equipos que no tienen
+  instalados los archivos de desarrollo de C, y lo que compila corre en
+  cualquier Linux con glibc 2.28 o posterior. A cambio, no ve las cabeceras
+  instaladas en `/usr/include` del equipo: para usar una biblioteca del sistema
+  hay que pasarle sus rutas con `-I` y `-L`.
+- **Los programas de C++ y Fortran guardan la ruta de las bibliotecas de este
+  GCC** (`gcc/lib64`), que son más nuevas que las del sistema. Funcionan
+  mientras la mochila siga en su sitio. Para llevar un programa a otro equipo,
+  enlázalo con `-static-libstdc++ -static-libgcc`.
+- **`git/bin/git` es un lanzador.** Busca el almacén de certificados del
+  equipo, que cada distribución guarda en un sitio distinto, y arranca el Git
+  verdadero, que está en `git/libexec/git-core`.
+- **Git se compila sin Perl, sin Tcl/Tk y sin la parte opcional en Rust.** No
+  trae `git send-email`, `git svn`, `gitk` ni `git gui`.
+- **El ZIP guarda enlaces simbólicos y permisos.** RunExecAi los restaura al
+  instalar y comprueba que ningún enlace lleve fuera de la mochila. Un
+  descompresor corriente puede no respetarlos: instala siempre desde RunExecAi.
+
+## Qué debe tener el equipo
+
+Lo que cualquier escritorio Linux ya trae: glibc 2.28 o posterior, los
+certificados raíz (`ca-certificates`), `fontconfig` con alguna tipografía,
+`libexpat`, `glib` y la orden `which`. R usa los cinco últimos para las
+gráficas y para arrancar. Los paquetes `rgl` y `tcltk` de R abren además
+OpenGL y X11, así que solo cargan con escritorio gráfico.
+
+## Probarla
+
+`probar.sh` comprueba una mochila ya extraída sin nada más que ella en el
+`PATH`. `probar-en.sh` lo ejecuta en contenedores limpios de siete
+distribuciones, con la mochila montada de solo lectura en una ruta distinta de
+donde se construyó:
+
+    scripts/mochila-linux/probar-en.sh /ruta/a/RunExecAi/runtime
+
+La prueba del programa entero instala el ZIP por la API y hace un encargo con
+las cinco herramientas (la instalación mueve el ZIP, así que pásale una copia):
+
+    python3 tests/smoke.py --app <RunExecAi descomprimido> --work <carpeta> --mochila <copia del ZIP> --portable-python
+
+## Antes de publicarla
+
+GCC, binutils, make, Git y glibc tienen licencias GPL o LGPL: quien distribuya
+el ZIP debe ofrecer también sus fuentes. `construir.sh` las deja en
+`<carpeta de trabajo>/descargas` (las de GMP, MPFR, MPC e ISL, en
+`gcc-requisitos`). Las fuentes de glibc y de las cabeceras del núcleo son los
+paquetes fuente que lista `runtime/avisos-licencias/sysroot-paquetes.txt`.

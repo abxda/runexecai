@@ -11,6 +11,7 @@ herramienta lleva ya la conversación, así que no guarda estado:
   PRUEBA-ESCRIBE-FUERA  intenta lo mismo con la herramienta de archivos
   PRUEBA-OCULTA   escribe fuera con un comando que no nombra ninguna ruta de fuera
   PRUEBA-ESCALAR  pide ejecutar un comando fuera del aislamiento
+  PRUEBA-MOCHILA  usa R, C, Go y Git y dice de dónde salió cada programa
   (otra cosa)     contesta sin usar herramientas
 
 La respuesta final repite la salida de la última herramienta, para que la
@@ -40,6 +41,14 @@ SCRIPTS = {
     ],
     "PRUEBA-PYTHON": [
         ("exec_command", {"cmd": PYTHON + " -c \"import sys; print('ejecutable=' + sys.executable); print('biblioteca=' + sys.prefix); print(6*7)\""}),
+    ],
+    # Las cuatro herramientas que no son Python, en un solo comando: el final
+    # del encargo solo repite la salida del último.
+    "PRUEBA-MOCHILA": [
+        ("write_file", {"path": "suma.R", "content": "suppressPackageStartupMessages(library(dplyr))\ncat('r=', nrow(filter(data.frame(x = 1:50), x <= 42)), '\\n', sep = '')\n"}),
+        ("write_file", {"path": "suma.c", "content": "#include <stdio.h>\nint main(void){printf(\"c=%d\\n\",6*7);return 0;}\n"}),
+        ("write_file", {"path": "suma.go", "content": "package main\nimport \"fmt\"\nfunc main(){fmt.Println(\"go=\", 6*7)}\n"}),
+        ("exec_command", {"cmd": "Rscript --vanilla suma.R && gcc suma.c -o suma-c && ./suma-c && go run suma.go && git init -q repo-m && git -C repo-m status --short && echo git=42 && for c in Rscript gcc go git; do command -v $c; done"}),
     ],
     "PRUEBA-FUERA": [
         ("exec_command", {"cmd": "echo hola > ../fuera-rx.txt"}),

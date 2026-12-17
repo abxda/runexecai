@@ -26,6 +26,7 @@ parser.add_argument("--app", required=True)
 parser.add_argument("--work", required=True)
 parser.add_argument("--excel", action="store_true")
 parser.add_argument("--portable-python", action="store_true")
+parser.add_argument("--mochila", default="", help="ZIP de la mochila: se instala por la API (el programa lo mueve junto a él) y se prueban sus herramientas")
 parser.add_argument("--analysis",action="store_true")
 parser.add_argument("--features", action="store_true")
 parser.add_argument("--update-to", default="")
@@ -192,6 +193,27 @@ def main_test():
         check("sin modelo configurado al primer arranque", not state["modelReady"])
         tools = {t["id"]: t for t in state["inventory"]["tools"]}
         print("herramientas:", {k: (v["version"], v["origin"]) for k, v in tools.items()})
+        if args.mochila:
+            check("ofrece la mochila en este sistema", state.get("mochila") is True, state.get("mochila"))
+            checked = app.call("tools/check", {"Path": args.mochila})
+            check("revisa el ZIP antes de moverlo", checked.get("faltaVisualCPP") is False, checked)
+            started = time.time()
+            installed = app.call("tools/install", {"Path": args.mochila})
+            print("mochila instalada en %.0f s" % (time.time() - started))
+            check("instala la mochila", installed.get("ok"), installed)
+            state = app.state()
+            tools = {t["id"]: t for t in state["inventory"]["tools"]}
+            runtime_dir = os.path.join(APP, "runtime")
+            check("las cinco herramientas salen de la mochila",
+                  all(t["ready"] and t["origin"] == "portable" and t["path"].startswith(runtime_dir) for t in tools.values()),
+                  {k: (v["origin"], v["path"]) for k, v in tools.items()})
+            print("herramientas:", {k: (v["version"], v["origin"]) for k, v in tools.items()})
+            check("el inventario cuenta los paquetes de Python y de R",
+                  len(state["inventory"]["pythonPackages"]) > 50 and len(state["inventory"]["rPackages"]) > 100,
+                  (len(state["inventory"]["pythonPackages"]), len(state["inventory"]["rPackages"])))
+            check("mueve el ZIP junto al programa y retira el original",
+                  os.path.isfile(os.path.join(APP, os.path.basename(args.mochila))) and not os.path.exists(args.mochila))
+            check("no queda la marca de instalación incompleta", not os.path.exists(os.path.join(runtime_dir, ".mochila-incompleta")))
         if args.portable_python:
             check("detecta el Python portable", tools["python"]["origin"] == "portable" and tools["python"]["ready"], tools["python"])
         check("escribe INVENTARIO.md en data", os.path.exists(os.path.join(APP, "data", "INVENTARIO.md")))
@@ -278,6 +300,15 @@ def main_test():
                       "ejecutable=" + helper in result and "biblioteca=" + os.path.join(runtime, "python") in result, result)
             else:
                 check("el Python que corre es el portable", bool(line) and runtime in line[0].lower().replace("/", os.sep), encargo["result"])
+
+        if args.mochila:
+            state, encargo, asked = app.run("PRUEBA-MOCHILA: usa R, C, Go y Git.")
+            result = encargo["result"]
+            check("R, C, Go y Git de la mochila hacen su trabajo",
+                  all(mark in result for mark in ("r=42", "c=42", "go= 42", "git=42")), result)
+            where = [l.strip() for l in result.splitlines() if l.strip().startswith(os.sep)]
+            check("y los cuatro programas son los de la mochila",
+                  len(where) == 4 and all(l.startswith(os.path.join(APP, "runtime") + os.sep) for l in where), result)
 
         plan = app.call("undo", {"N": 1})
         check("deshacer devuelve la carpeta a como estaba", "error" not in plan and not os.path.exists(target), plan)

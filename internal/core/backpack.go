@@ -16,6 +16,32 @@ import (
 
 const incompletePack = ".mochila-incompleta"
 
+// BackpackSupported reports whether a backpack exists for this system.
+func BackpackSupported() bool {
+	return (runtime.GOOS == "windows" || runtime.GOOS == "linux") && runtime.GOARCH == "amd64"
+}
+
+// A backpack is built for one system. Its Python tells which: python.exe at
+// the top of the folder on Windows, bin/python3 on Linux.
+func checkBackpackSystem(files []*zip.File, goos string) error {
+	windows, linux := false, false
+	for _, f := range files {
+		switch f.Name {
+		case "runtime/python/python.exe":
+			windows = true
+		case "runtime/python/bin/python3":
+			linux = true
+		}
+	}
+	switch {
+	case goos == "linux" && windows && !linux:
+		return errors.New("esta mochila es para Windows; en este equipo hace falta la de Linux x64")
+	case goos == "windows" && linux && !windows:
+		return errors.New("esta mochila es para Linux; en este equipo hace falta la de Windows x64")
+	}
+	return nil
+}
+
 // Check the selected archive before moving it. Older bundles are self-contained.
 func NeedsVisualCPP(source string) (bool, error) {
 	if !filepath.IsAbs(source) || !strings.EqualFold(filepath.Ext(source), ".zip") {
@@ -26,6 +52,9 @@ func NeedsVisualCPP(source string) (bool, error) {
 		return false, fmt.Errorf("no se puede leer la mochila ZIP: %w", err)
 	}
 	defer z.Close()
+	if err := checkBackpackSystem(z.File, runtime.GOOS); err != nil {
+		return false, err
+	}
 	for _, f := range z.File {
 		if f.Name == "runtime/visual-cpp-x64.txt" {
 			return !visualCPPReady(), nil
@@ -37,8 +66,8 @@ func NeedsVisualCPP(source string) (bool, error) {
 // InstallBackpack publishes only a complete runtime. FindRuntimeDir discovers
 // it relative to the executable even after moving the application to a USB.
 func (a *App) InstallBackpack(source string) error {
-	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
-		return errors.New("esta mochila requiere Windows de 64 bits (x64)")
+	if !BackpackSupported() {
+		return errors.New("la mochila requiere Windows o Linux de 64 bits (x64)")
 	}
 	a.mu.Lock()
 	if a.running || a.busy != "" || a.inv.RuntimeDir != "" {
@@ -185,6 +214,11 @@ func extractBackpack(archive, dest string, progress func(string)) error {
 	}
 	remaining := uint64(8 << 30)
 	last := -1
+	// Linux tools need their symbolic links (libfoo.so -> libfoo.so.1) and
+	// their file modes. Windows backpacks carry neither and are extracted as
+	// before.
+	unix := runtime.GOOS != "windows"
+	var links []*zip.File
 	for i, f := range z.File {
 		name := strings.TrimSuffix(strings.ReplaceAll(f.Name, `\`, "/"), "/")
 		if name == "runtime" && f.Mode().IsDir() {
@@ -193,7 +227,7 @@ func extractBackpack(archive, dest string, progress func(string)) error {
 		rel, ok := strings.CutPrefix(name, "runtime/")
 		if !ok || !filepath.IsLocal(rel) || strings.Contains(rel, ":") || filepath.ToSlash(filepath.Clean(rel)) != rel ||
 			strings.EqualFold(rel, incompletePack) ||
-			(!f.Mode().IsRegular() && !f.Mode().IsDir()) {
+			(!f.Mode().IsRegular() && !f.Mode().IsDir() && !(unix && f.Mode()&os.ModeSymlink != 0)) {
 			return fmt.Errorf("el ZIP debe contener únicamente la carpeta runtime; entrada no válida: %s", f.Name)
 		}
 		if f.UncompressedSize64 >= 2<<30 || f.UncompressedSize64 > remaining {
@@ -214,14 +248,70 @@ func extractBackpack(archive, dest string, progress func(string)) error {
 			}
 			continue
 		}
+		if f.Mode()&os.ModeSymlink != 0 {
+			links = append(links, f)
+			continue
+		}
+		mode := os.FileMode(0o755)
+		if unix {
+			// Readable and replaceable by the owner, executable only if the
+			// archive says so.
+			mode = f.Mode().Perm()&0o755 | 0o600
+		}
 		in, err := f.Open()
 		if err != nil {
 			return err
 		}
-		err = writeStream(full, in, 0o755)
+		err = writeStream(full, in, mode)
 		in.Close()
 		if err != nil {
 			return fmt.Errorf("no se pudo extraer %s: %w", name, err)
+		}
+	}
+	return extractLinks(links, dest)
+}
+
+// extractLinks creates the symbolic links after every file is in place, so no
+// file is ever written through one, and then follows each to its end: it has
+// to land on something inside the backpack.
+func extractLinks(links []*zip.File, dest string) error {
+	if len(links) == 0 {
+		return nil
+	}
+	root, err := filepath.EvalSymlinks(dest)
+	if err != nil {
+		return err
+	}
+	made := make([]string, 0, len(links))
+	for _, f := range links {
+		name := strings.TrimSuffix(f.Name, "/")
+		full, err := safeJoin(dest, strings.TrimPrefix(name, "runtime/"))
+		if err != nil {
+			return err
+		}
+		in, err := f.Open()
+		if err != nil {
+			return err
+		}
+		raw, err := io.ReadAll(io.LimitReader(in, 4097))
+		in.Close()
+		target := string(raw)
+		if err != nil || target == "" || len(raw) > 4096 || filepath.IsAbs(target) || strings.ContainsAny(target, "\x00\\") {
+			return fmt.Errorf("enlace no válido en la mochila: %s", name)
+		}
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			return err
+		}
+		if err := os.Symlink(target, full); err != nil {
+			return fmt.Errorf("no se pudo crear el enlace %s: %w", name, err)
+		}
+		made = append(made, full)
+	}
+	for _, full := range made {
+		end, err := filepath.EvalSymlinks(full)
+		if err != nil || !within(root, end) {
+			rel, _ := filepath.Rel(dest, full)
+			return fmt.Errorf("la mochila trae un enlace que no lleva a ninguno de sus archivos: %s", filepath.ToSlash(rel))
 		}
 	}
 	return nil

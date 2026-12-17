@@ -2081,6 +2081,7 @@ type State struct {
 
 	Version     string              `json:"version"`
 	OS          string              `json:"os"`
+	Backpack    bool                `json:"mochila"` // a backpack exists for this system
 	AppDir      string              `json:"appDir"`
 	EngineOK    bool                `json:"engineOK"`
 	Settings    Settings            `json:"settings"`
@@ -2121,7 +2122,7 @@ func (a *App) Snapshot() State {
 	defer a.mu.Unlock()
 	set := a.store.Get()
 	st := State{
-		Version: a.Version, OS: runtime.GOOS, AppDir: a.AppDir, EngineOK: a.EnginePath != "",
+		Version: a.Version, OS: runtime.GOOS, Backpack: BackpackSupported(), AppDir: a.AppDir, EngineOK: a.EnginePath != "",
 		Settings: set, HasKey: set.APIKey != "", ModelLocal: ModelIsLocal(set.ModelURL),
 		ModelReady: set.ModelURL != "" && set.ModelName != "", ModelCheck: a.modelCheck,
 		Inventory: a.inv, ToolsReady: a.inv.Ready(),

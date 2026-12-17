@@ -135,6 +135,10 @@ func detectTools(dir string) Inventory {
 	if inv.RuntimeDir != "" {
 		inv.Python = listPythonPackages(filepath.Join(inv.RuntimeDir, "python"))
 		inv.R = listDirs(filepath.Join(inv.RuntimeDir, "R", "library"))
+		if len(inv.R) == 0 {
+			// R keeps its library one level deeper on Linux.
+			inv.R = listDirs(filepath.Join(inv.RuntimeDir, "R", "lib", "R", "library"))
+		}
 	}
 	return inv
 }
@@ -160,7 +164,12 @@ func toolVersion(path string, args []string) (string, bool) {
 
 func listPythonPackages(pythonDir string) []string {
 	seen := map[string]bool{}
-	for _, site := range []string{filepath.Join(pythonDir, "Lib", "site-packages"), filepath.Join(pythonDir, "lib", "site-packages")} {
+	sites := []string{filepath.Join(pythonDir, "Lib", "site-packages"), filepath.Join(pythonDir, "lib", "site-packages")}
+	// On Linux the folder carries the version: lib/python3.13/site-packages.
+	if versioned, err := filepath.Glob(filepath.Join(pythonDir, "lib", "python3*", "site-packages")); err == nil {
+		sites = append(sites, versioned...)
+	}
+	for _, site := range sites {
 		entries, err := os.ReadDir(site)
 		if err != nil {
 			continue
@@ -297,6 +306,21 @@ func AgentEnv(inv Inventory, dataDir string) []string {
 			env = setEnv(env, "PYTHONNOUSERSITE", "1")
 			env = setEnv(env, "PYTHONDONTWRITEBYTECODE", "1")
 			break
+		}
+	}
+	// The Linux backpack is complete by itself: packages a person installed
+	// for another Python or another R of the same series must not slip in.
+	if runtime.GOOS == "linux" {
+		for _, tool := range inv.Tools {
+			if tool.Origin != "portable" {
+				continue
+			}
+			switch tool.ID {
+			case "python":
+				env = setEnv(env, "PYTHONNOUSERSITE", "1")
+			case "r":
+				env = setEnv(env, "R_LIBS_USER", "NULL")
+			}
 		}
 	}
 	all := append(front, pathValue)

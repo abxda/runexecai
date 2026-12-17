@@ -94,6 +94,24 @@ python scripts/mochila6.py Mochila-Windows-x64-5.0-sin-VC.zip adapter Mochila-Wi
 
 </details>
 
+### Mochila 1.0 para Linux x64
+
+Lleva las mismas cinco herramientas que la de Windows: Python 3.13.18 con los mismos 86 paquetes y versiones, R 4.6.1 con todos los paquetes de aquella (ggplot2, dplyr, sf y 290 más), Go 1.26.5, Git 2.55.0 y GCC 16.2.0 con C, C++, Fortran y `make`. Funciona en cualquier distribución con glibc 2.28 o posterior (RHEL 8, Debian 10, Ubuntu 20.04 y las que vinieron después) y se instala igual: **Elegir ZIP…** al inicio o en **Ajustes → Mochila de desarrollo**. RunExecAi rechaza una mochila de Windows en Linux y al revés, antes de mover nada.
+
+**Todavía no hay descarga publicada.** Se construye en unos diez minutos con un solo guion, que necesita `podman` o `docker`:
+
+```bash
+scripts/mochila-linux/construir.sh /ruta/de/trabajo
+```
+
+El resultado es `Mochila-Linux-x64-1.0.zip` (1,24 GB; 3,3 GB al extraer). [De dónde sale cada herramienta, qué decisiones se tomaron y cómo probarla](scripts/mochila-linux/LEEME.md).
+
+**Qué debe tener el equipo.** Lo que un escritorio Linux ya trae: certificados raíz, `fontconfig` con alguna tipografía, `libexpat`, `glib` y la orden `which`. No hace falta tener instalados Python, R, Go, Git ni un compilador.
+
+**Pruebas en Linux.** Con la mochila montada de solo lectura en otra ruta y nada más en el `PATH`, las cinco herramientas pasaron en contenedores limpios de AlmaLinux 8, Debian 12, Ubuntu 22.04 y 24.04 y Fedora 45: Excel, Parquet y gráficas con Python; carga de los 293 paquetes de R y una gráfica con ggplot2; compilación de C, C++, Fortran, Go y Go con C; y Git por HTTPS. RunExecAi la instaló por la interfaz y con el aislamiento de comandos activo hizo encargos con las cinco. Con un modelo real se probaron un resumen en Excel, una gráfica con R y programas en C y Go.
+
+**Límites.** GCC trae su propia raíz de sistema y no ve las cabeceras instaladas en `/usr/include`. Los programas de C++ y Fortran que compila guardan la ruta de las bibliotecas de la mochila: para llevarlos a otro equipo hay que enlazarlos con `-static-libstdc++ -static-libgcc`. No hay enlace estático completo (`-static`). Git no incluye `gitk`, `git gui`, `git svn` ni `git send-email`. No se probó instalar paquetes nuevos de R o de Python que necesiten compilarse.
+
 ### Trabajar con Excel en Windows
 
 Con la mochila de Python 3.13.15 de 64 bits y openpyxl, puedes pedir «Lee las ventas, agrúpalas por mes y guarda el resultado en un libro nuevo llamado Resumen.xlsx. Conserva el original». El paquete de Windows preparado por GitHub incluye un intérprete compatible con el aislamiento. Utiliza las bibliotecas de la mochila sin reemplazar sus archivos. El intérprete por sí solo no incluye la mochila ni sus bibliotecas.

@@ -139,7 +139,7 @@ main.center{flex:1 1 480px}
 .lvl.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .lvl .kv{display:flex;justify-content:space-between;gap:10px;font-size:12px;border-top:1px solid var(--line);padding-top:6px}
 #modal:empty{display:none}
-#modal{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:20;padding:24px}
+#modal{font:14px/1.5 'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;position:fixed;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:20;padding:24px}
 .dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line-2);border-radius:10px;box-shadow:var(--shadow);width:min(640px,100%);max-height:calc(100vh - 48px);display:flex;flex-direction:column;font-family:inherit}
 .dialog.wide{width:min(980px,100%)}
 .dialog>header{padding:16px 20px 10px;display:flex;align-items:center;gap:10px}
