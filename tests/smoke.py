@@ -24,6 +24,7 @@ import urllib.request
 parser = argparse.ArgumentParser()
 parser.add_argument("--app", required=True)
 parser.add_argument("--work", required=True)
+parser.add_argument("--excel", action="store_true")
 parser.add_argument("--portable-python", action="store_true")
 parser.add_argument("--analysis",action="store_true")
 parser.add_argument("--features", action="store_true")
@@ -270,11 +271,23 @@ def main_test():
         if args.portable_python:
             runtime = os.path.join(APP, "runtime").lower()
             line = [l for l in encargo["result"].splitlines() if "ejecutable=" in l]
-            check("el Python que corre es el portable", bool(line) and runtime in line[0].lower().replace("/", os.sep), encargo["result"])
+            helper = os.path.join(APP, "engine", "python-3.13.15", "python.exe").lower()
+            result = encargo["result"].lower().replace("/", os.sep)
+            if os.path.isfile(helper):
+                check("usa el intérprete compatible y las bibliotecas portables",
+                      "ejecutable=" + helper in result and "biblioteca=" + os.path.join(runtime, "python") in result, result)
+            else:
+                check("el Python que corre es el portable", bool(line) and runtime in line[0].lower().replace("/", os.sep), encargo["result"])
 
         plan = app.call("undo", {"N": 1})
         check("deshacer devuelve la carpeta a como estaba", "error" not in plan and not os.path.exists(target), plan)
         check("lo deshecho queda en la papelera del proyecto", os.path.isdir(os.path.join(root, ".runexecai", "papelera")))
+
+        if args.excel:
+            state, encargo, asked = app.run("PRUEBA-EXCEL: crea un libro y lee sus valores.")
+            check("crea y vuelve a leer Excel dentro del aislamiento",
+                  isolated and "total= 42" in encargo["result"] and os.path.isfile(os.path.join(root, "prueba.xlsx")), encargo["result"])
+            check("limpia la carpeta temporal vacía", not any(n.startswith(".rx-temp-") for n in os.listdir(root)))
 
         check("cierra la sesión y abre otra", app.call("session/new", {}).get("ok"))
         title = ""

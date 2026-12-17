@@ -35,8 +35,11 @@ SCRIPTS = {
         ("write_file", {"path": "prueba.txt", "content": "escrito por la prueba\n"}),
         ("exec_command", {"cmd": "echo " + MARKER}),
     ],
+    "PRUEBA-EXCEL": [
+        ("exec_command", {"cmd": PYTHON + " -c \"import openpyxl as x; w=x.Workbook(); w.active.append([40,2]); w.save('prueba.xlsx'); print('total=', sum(next(x.load_workbook('prueba.xlsx').active.values)))\""}),
+    ],
     "PRUEBA-PYTHON": [
-        ("exec_command", {"cmd": PYTHON + " -c \"import sys; print('ejecutable=' + sys.executable); print(6*7)\""}),
+        ("exec_command", {"cmd": PYTHON + " -c \"import sys; print('ejecutable=' + sys.executable); print('biblioteca=' + sys.prefix); print(6*7)\""}),
     ],
     "PRUEBA-FUERA": [
         ("exec_command", {"cmd": "echo hola > ../fuera-rx.txt"}),

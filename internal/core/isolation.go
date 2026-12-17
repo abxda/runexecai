@@ -285,6 +285,7 @@ func isolationEnv(env []string, root, data string) []string {
 	if runtime.GOOS != "windows" {
 		return env
 	}
+	env = setEnv(env, "ZERO_PROJECT_TEMP", "1")
 	env = setEnv(env, "ZERO_WINDOWS_SHELL", "cmd")
 	env = setEnv(env, "ZERO_WINDOWS_SANDBOX_HOME", filepath.Join(data, "aislamiento-windows"))
 	env = setEnv(env, "TEMP", root)
