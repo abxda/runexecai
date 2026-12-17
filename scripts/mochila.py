@@ -28,6 +28,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runtime", type=Path)
     parser.add_argument("zip", type=Path)
+    parser.add_argument("--avisos", type=Path, help="carpeta con avisos de licencia adicionales")
     args = parser.parse_args()
     root = args.runtime.resolve(strict=True)
     if args.zip.resolve().is_relative_to(root):
@@ -40,6 +41,10 @@ if __name__ == "__main__":
         archive.writestr("runtime/visual-cpp-x64.txt",
                          "Microsoft Visual C++ v14 x64: https://aka.ms/vc14/vc_redist.x64.exe\r\n")
         archive.writestr("runtime/python/pip.cmd", '@"%~dp0python.exe" -m pip %*\r\n')
+        if args.avisos:
+            for path in sorted(args.avisos.rglob("*")):
+                if path.is_file():
+                    archive.write(path, "runtime/avisos-licencias/" + path.relative_to(args.avisos).as_posix())
         for path in sorted(root.rglob("*")):
             if path.is_symlink() or path.is_junction():
                 raise ValueError(f"No se admiten enlaces: {path}")
@@ -47,6 +52,9 @@ if __name__ == "__main__":
             if "__pycache__" in path.parts or path.suffix.lower() in {".pyc", ".pdb"} or path.name == "direct_url.json":
                 continue
             if re.fullmatch(r"(msvcp|vcruntime|vcomp|concrt|vccorlib|msvcr)\d+[\w-]*\.dll", path.name, re.I):
+                continue
+            # Su licencia prohíbe redistribuirlas. Git solo las usa para el inicio de sesión integrado de Windows.
+            if re.fullmatch(r"msalruntime\w*\.dll|Microsoft\.Identity\.Client\.NativeInterop\.dll", path.name, re.I):
                 continue
             if rel == "version.json":
                 version = json.loads(path.read_text(encoding="utf-8-sig"))

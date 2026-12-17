@@ -74,7 +74,7 @@ Para reconstruir el ZIP desde un laboratorio Windows ya preparado, usa Python 3.
 & C:\00_test_zero\runtime\python\python.exe scripts\mochila.py C:\00_test_zero\runtime ..\Mochila-Windows-x64-5.0.zip
 ```
 
-El empaquetador omite cachés, símbolos de depuración y bibliotecas de Visual C++ y genera lanzadores relativos para Python. Para probar los cinco programas con el entorno del agente, asigna a `RUNEXECAI_TEST_BACKPACK` la ruta absoluta de una copia de prueba ya equipada y ejecuta `go test -count=1 -v -run TestWindowsBackpack ./internal/core`.
+El empaquetador omite cachés, símbolos de depuración, bibliotecas de Visual C++ y las dos de inicio de sesión de Microsoft que no se pueden redistribuir (`msalruntime.dll` y `Microsoft.Identity.Client.NativeInterop.dll`), y genera lanzadores relativos para Python. Con `--avisos <carpeta>` añade avisos de licencia en `runtime/avisos-licencias`. Para probar los cinco programas con el entorno del agente, asigna a `RUNEXECAI_TEST_BACKPACK` la ruta absoluta de una copia de prueba ya equipada y ejecuta `go test -count=1 -v -run TestWindowsBackpack ./internal/core`.
 
 ### Usar una carpeta sin comprimir
 
