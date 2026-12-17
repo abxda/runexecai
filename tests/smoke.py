@@ -25,6 +25,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--app", required=True)
 parser.add_argument("--work", required=True)
 parser.add_argument("--portable-python", action="store_true")
+parser.add_argument("--features", action="store_true")
 parser.add_argument("--update-to", default="")
 parser.add_argument("--expect-isolation", choices=["si", "no", "da-igual"], default="da-igual")
 args = parser.parse_args()
@@ -290,7 +291,36 @@ def main_test():
     check("libera el puerto y borra su candado", not os.path.exists(LOCK))
 
 
-if args.update_to:
+def feature_test():
+    port = free_port()
+    model = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), "fake_model.py"), str(port)])
+    time.sleep(1)
+    app = App()
+    try:
+        assert app.call("model/test", {"URL": "127.0.0.1:%d" % port, "Save": True})["ok"]
+        previous = 0
+        for count in (0, 3, 20):
+            assert app.call("project/create", {"parent": WORK, "name": "Caso%02d" % count})["ok"]
+            for i in range(previous, count):
+                name = "ordenar-%02d" % i
+                assert app.call("habilidad", {"action": "crear", "name": name, "description": "Ordenar recibos por mes", "body": "Primero revisa las fechas."})["ok"]
+                assert app.call("habilidad", {"action": "activar", "name": name})["ok"]
+            previous = count
+            state, job, asked = app.run("Ordenar recibos")
+            print(count, "activas, tokens de entrada simulados", state["session"]["sent"], flush=True)
+            check("ningún uso sin llamada", not job["steps"])
+        state, job, asked = app.run("PRUEBA-HABILIDAD")
+        check("consulta confirmada", any(s.get("habilidad") == "ordenar-00" and "revisa las fechas" in s.get("output", "") for s in job["steps"]), job)
+        assert app.call("habilidad", {"action":"pausar", "name":"ordenar-00"})["ok"]
+        check("rechaza enlaces", "error" in app.call("habilidad", {"action":"crear","name":"insegura","description":"Prueba","body":"Visita https://example.org"}))
+    finally:
+        app.quit()
+        model.kill()
+
+
+if args.features:
+    feature_test()
+elif args.update_to:
     update_test(args.update_to)
 else:
     main_test()

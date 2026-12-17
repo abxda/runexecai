@@ -53,6 +53,12 @@ await step('crear un proyecto con el selector de carpetas', async () => {
 await step('la franja en reposo distingue disponibilidad de uso', async () => {
   await b.until(`document.querySelectorAll('.status-item').length === 3 && !document.querySelector('.status-item.using') && !!document.querySelector('#available')`, 6000);
 });
+await step('vista Habilidades y biblioteca vacía', async () => {
+  await b.click('nav [data-view=habilidades]');
+  await b.until(says('Nueva habilidad'), 5000);
+  await shot('15-habilidades');
+  await b.click('nav [data-view=bitacora]');
+});
 await step('el ejemplo se puede editar y el borrador sobrevive al cambio de vista', async () => {
   await shot('03-proyecto');
   await b.click('[data-a=idea]');

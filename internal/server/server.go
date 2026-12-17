@@ -186,6 +186,18 @@ func (s *Server) Serve() error {
 		}
 		ok(w)
 	})
+	api("habilidad", func(w http.ResponseWriter, r *http.Request) {
+		var in core.SkillAction
+		if err := decode(r, &in); err != nil {
+			fail(w, err)
+			return
+		}
+		if err := s.App.ChangeSkill(in); err != nil {
+			fail(w, err)
+			return
+		}
+		ok(w)
+	})
 	api("isolation/check", func(w http.ResponseWriter, r *http.Request) { go s.App.CheckIsolation(); ok(w) })
 	api("fs/list", s.listDir)
 	api("project/open", s.simple(func(in map[string]string) error { return s.App.OpenProjectPath(in["path"]) }))

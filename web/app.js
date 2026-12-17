@@ -144,7 +144,7 @@ function theme() {
 function currentView() {
   if (!S.modelReady && ui.view !== 'ajustes') return 'setup';
   if (!S.project) return ui.view === 'ajustes' ? 'ajustes' : 'inicio';
-  return ['bitacora', 'memoria', 'gasto', 'permisos', 'ajustes'].includes(ui.view) ? ui.view : 'bitacora';
+  return ['bitacora', 'memoria', 'gasto', 'permisos', 'habilidades', 'ajustes'].includes(ui.view) ? ui.view : 'bitacora';
 }
 
 function render() {
@@ -169,7 +169,7 @@ function render() {
       setTimeout(() => { log.scrollTop = log.scrollHeight; }, 0);
     }
   }
-  ({ setup: drawSetup, inicio: drawInicio, bitacora: drawBitacora, memoria: drawMemoria, gasto: drawGasto, permisos: drawPermisos, ajustes: drawAjustes }[view])();
+  ({ setup: drawSetup, inicio: drawInicio, bitacora: drawBitacora, memoria: drawMemoria, gasto: drawGasto, permisos: drawPermisos, habilidades: drawSkills, ajustes: drawAjustes }[view])();
   patch($('#modal'), renderModal());
   tick();
 }
@@ -232,7 +232,7 @@ function statusStrip() {
     `<button class="status-item ${live ? 'using' : ''} ${warn ? 'caution' : ''}" data-a="${action}" aria-label="${esc(name + ': ' + (live || value))}">${icon}<span>${live ? esc(live) : `<b>${name}</b> · ${esc(value)}`}</span></button>`;
   return `<div class="status-strip" aria-live="polite">
     ${item(I.shield, 'Aislamiento', levelText(), st?.ejecucion && activity(st), 'isopanel', st?.ejecucion === 'fuera' || !S.isolation.active)}
-    ${item(I.book, 'Habilidades', 'Ninguna', st?.habilidad && activity(st), 'skills')}
+    ${item(I.book, 'Habilidades', activeSkills().length ? plural(activeSkills().length, 'disponible', 'disponibles') : 'Ninguna', st?.habilidad && activity(st), 'skills')}
     ${item(I.globe, 'Conexiones', 'Ninguna', st?.conexion && activity(st), 'connections', st?.deRed)}
   </div>${ui.isopanel ? `<div class="iso-panel">${isolationCard()}</div>` : ''}`;
 }
@@ -248,7 +248,7 @@ function isolationControls() {
 function usageSummary(e) {
   const commands = e.steps.filter(st => st.ejecucion);
   const outside = commands.filter(st => st.ejecucion === 'fuera').length;
-  const skills = e.steps.filter(st => st.habilidad);
+  const skills = e.steps.filter(st => st.habilidad && st.state === 'hecho');
   const connections = e.steps.filter(st => st.conexion);
   const part = (key, text) => `<button class="btn btn-q btn-s" data-a="filterSteps" data-n="${e.n}" data-kind="${key}" aria-pressed="${ui.filter?.n === e.n && ui.filter.kind === key}">${text}</button>`;
   const items = [
@@ -318,7 +318,7 @@ function renderTop() {
   const view = currentView();
   const tab = (id, icon, label) => `<button data-a="view" data-view="${id}" class="${view === id ? 'on' : ''}" ${view === id ? 'aria-current="page"' : ''}>${icon}${label}</button>`;
   const nav = p
-    ? tab('bitacora', I.book, 'Bitácora') + tab('memoria', I.clock, 'Memoria') + tab('gasto', I.gauge, 'Gasto') + tab('permisos', I.shield, 'Permisos') + tab('ajustes', I.sliders, 'Ajustes')
+    ? tab('bitacora', I.book, 'Bitácora') + tab('memoria', I.clock, 'Memoria') + tab('habilidades', I.book, 'Habilidades' + (library().some(s => s.estado === 'Propuestas') ? ' •' : '')) + tab('gasto', I.gauge, 'Gasto') + tab('permisos', I.shield, 'Permisos') + tab('ajustes', I.sliders, 'Ajustes')
     : (S.modelReady ? tab('inicio', I.grid, 'Proyectos') : '') + tab('ajustes', I.sliders, 'Ajustes');
   let html = `<header class="bar-top"><button class="brand" data-a="home" title="Ir a los proyectos"><img src="img/${$('#app').classList.contains('oscuro') ? 'logo-claro' : 'logo'}.svg" alt=""><span>Run<b>Exec</b><i>Ai</i></span></button>`;
   if (p) html += `<span class="vsep"></span><button class="row grow project-switch" data-a="home" title="Cambiar de proyecto · ${esc(p.root)}">${I.folder}<strong class="ell">${esc(p.name)}</strong>${I.down}</button>`;
@@ -366,6 +366,7 @@ function stepLine(e, st) {
     const label = st.ejecucion ? (live ? 'Ejecutando un comando' : 'Ejecutó un comando') : wait ? 'Quiere ejecutar un comando' : st.state === 'rechazado' ? 'Comando rechazado' : live ? 'Preparando un comando' : 'Comando sin inicio confirmado';
     text = label + (st.ejecucion ? ` <span class="${st.ejecucion === 'fuera' ? 'caution' : 'soft'}">· ${st.ejecucion === 'fuera' ? 'fuera del aislamiento' : 'aislado · ' + (st.ejecucion === 'archivos-red' ? 'archivos y red' : 'solo archivos')}</span>` : '');
   }
+  else if (st.kind === 'habilidad') text = `${I.book} ${live ? 'Consultando' : st.state === 'hecho' ? 'Consultó' : 'No pudo consultar'} la habilidad ${esc(st.habilidad)}`;
   else if (st.kind === 'web') text = `${wait ? 'Quiere buscar en internet' : live ? 'Buscando en internet' : 'Buscó en internet'}: «${esc(st.cmd)}»`;
   else if (st.kind === 'permiso') text = 'Pidió más acceso';
   const hows = { 'una vez': 'lo permitiste una vez', 'sesión': 'lo permitiste para esta sesión', 'sin preguntar': 'sin preguntar, por tu nivel de autonomía', regla: 'permitido por tu regla de esta sesión', rechazado: 'lo rechazaste' };
@@ -480,7 +481,7 @@ ${s.carriedSummary ? `<div class="card sec"><div class="lbl">El agente parte de 
   patch($('#log'), log);
   patch($('#queue'), S.queue.length ? `<div style="padding:6px 24px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="lbl">En cola</span>${S.queue.map((q, i) => `<span class="chip" title="${esc(q)}"><span class="ell" style="max-width:320px">${esc(q)}</span><button class="btn-q" style="border:0;background:none;cursor:pointer;display:inline-flex;padding:0" data-a="unqueue" data-i="${i}" aria-label="Quitar de la cola">${I.x}</button></span>`).join('')}</div>` : '');
   const box = $('#composer');
-  $('#available').textContent = `Disponible para este encargo · ${levelText()} · Sin habilidades · Sin conexiones`;
+  $('#available').textContent = `Disponible para este encargo · ${levelText()} · ${availableSkills(box.value)} · Sin conexiones`;
   box.placeholder = S.running ? 'El siguiente encargo empezará cuando termine el actual…' : 'Describe lo que necesitas con tus palabras…';
   $('#send-label').textContent = S.running ? 'Añadir a la cola' : 'Enviar encargo';
   if (S.pending && ui.lastPending !== S.pending.id) {
@@ -636,6 +637,33 @@ ${alert ? '' : `<div class="card sec"><h2>Cuando la memoria se llene</h2>${actio
 }
 
 // ----- permisos -----
+
+const library = () => (S.habilidades || []).slice().sort((a,b) => a.nombre < b.nombre ? -1 : 1);
+const activeSkills = () => library().filter(s => s.estado === 'Activas');
+function availableSkills(text) {
+  const words = text.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+  const rank = s => words.filter(w => (s.nombre + ' ' + s.descripcion).toLowerCase().includes(w)).length;
+  return activeSkills().sort((a,b) => rank(b)-rank(a)).slice(0,3).map(s => s.nombre).join(', ') || 'Sin habilidades';
+}
+function drawSkills() {
+  const button = (name, action, label) => `<button class="btn btn-s" data-a="skill" data-name="${esc(name)}" data-action="${action}" ${S.running && action !== 'abrir' ? 'disabled' : ''}>${label}</button>`;
+  const card = s => {
+    const jobs = S.session.encargos.filter(e => e.steps.some(st => st.habilidad === s.nombre && st.state === 'hecho'));
+    return `<article class="card sec"><div class="row"><strong class="grow">${esc(s.nombre)}</strong><span class="chip">${esc(s.origen)}</span><span class="chip amber">Sin verificar</span></div>
+      <p>${esc(s.descripcion)}</p><div class="small muted">${num(s.usos)} usos · ${esc(s.ultima || 'Sin consultas')} · ≈${Math.ceil(new TextEncoder().encode('- Habilidad disponible mediante skill (' + s.nombre + '): ' + s.descripcion + '. No concede permisos.').length / 4)} tokens de descripción</div>
+      ${jobs.map(e => `<button class="btn btn-q btn-s" data-a="usedSkill" data-n="${e.n}">Ver encargo ${e.n}</button>`).join('')}
+      <details><summary>Instrucciones y origen</summary><div class="pre">${esc(s.texto)}</div>
+      <strong>De dónde salió</strong><p>${esc(s.origen)} ${s.cantidad ? '· Has encargado ' + num(s.cantidad) + ' veces algo parecido.' : ''}</p>
+      ${(s.ejemplos || []).map(t => `<p>${esc(t)}</p>`).join('')}
+      <strong>Qué cambia si la activas</strong><p>La IA podrá consultar estas instrucciones en cualquier proyecto cuando le sean útiles.</p></details>
+      <div class="row iso-options">${s.estado === 'Activas' ? button(s.nombre,'pausar','Pausar') : button(s.nombre,'activar','Activar')}
+      ${button(s.nombre,'abrir','Abrir en este equipo')}${s.estado !== 'Archivadas' ? button(s.nombre,'archivar','Archivar') : ''}</div></article>`;
+  };
+  patch($('#pg'), `<h1>Habilidades</h1><p>Una habilidad guarda instrucciones para tareas que repites. Nunca concede permisos.</p>
+    <p>Se guardan en este equipo, en data/habilidades. ${button('','carpeta','Abrir carpeta')}</p>
+    <details class="card sec"><summary>Nueva habilidad</summary><label>Nombre corto<input id="sk-name" placeholder="ordenar-recibos" maxlength="48"></label><label>Para qué sirve<input id="sk-purpose" maxlength="150"></label><label>Instrucciones, hasta 400 palabras<textarea id="sk-body" rows="6"></textarea></label><button class="btn btn-p" data-a="createSkill" ${S.running?'disabled':''}>Guardar en Pausadas</button></details>
+    ${['Activas','Propuestas','Pausadas','Archivadas'].map(state => `<h2>${state}</h2>${library().filter(s => s.estado === state).map(card).join('') || '<p class="small muted">Ninguna</p>'}`).join('')}`);
+}
 
 function drawPermisos() {
   const s = S.session;
@@ -896,7 +924,17 @@ const actions = {
     if (isolation === 'off' && !window.confirm('Los comandos aprobados podrán modificar archivos fuera del proyecto con los permisos de tu cuenta. ¿Quieres quitar el aislamiento?')) return;
     act('settings', {isolation});
   },
-  skills() { toast('No hay habilidades disponibles.'); },
+  skills() { if (!S.project) return toast('Abre un proyecto para gestionar las habilidades.'); ui.view = 'habilidades'; render(); },
+  async skill(el) {
+    const action = el.dataset.action, name = el.dataset.name;
+    if (action === 'activar' && !window.confirm('La IA podrá consultar estas instrucciones en tus proyectos. Los permisos se mantienen. ¿Activar?')) return;
+    await act('habilidad', {action, name});
+  },
+  async createSkill() {
+    const result = await act('habilidad', {action:'crear', name: $('#sk-name').value, description: $('#sk-purpose').value, body: $('#sk-body').value});
+    if (result) toast('Guardada en Pausadas. Revisa el texto antes de activarla.');
+  },
+  usedSkill(el) { ui.view = 'bitacora'; ui.openEnc.add(Number(el.dataset.n)); ui.filter = null; render(); document.querySelector('[data-a=enc][data-n="' + el.dataset.n + '"]')?.scrollIntoView({block:'center'}); },
   connections() { toast('No hay conexiones encendidas.'); },
   enc(el) { ui.filter = null; const n = Number(el.dataset.n); ui.openEnc.has(n) ? ui.openEnc.delete(n) : ui.openEnc.add(n); render(); },
   step(el) { const k = el.dataset.key; ui.openStep.has(k) ? ui.openStep.delete(k) : ui.openStep.add(k); render(); },
@@ -984,7 +1022,7 @@ document.addEventListener('click', (ev) => {
 
 document.addEventListener('input', (ev) => {
   const el = ev.target, f = el.dataset && el.dataset.f;
-  if (el.id === 'composer') { grow(el); return; }
+  if (el.id === 'composer') { grow(el); $('#available').textContent = `Disponible para este encargo · ${levelText()} · ${availableSkills(el.value)} · Sin conexiones`; return; }
   if (!f) return;
   if (f === 'modelURL' || f === 'apiKey') { form()[f] = el.value; ui.formDirty = true; }
   else if (f === 'dirpath') ui.modal.path = el.value;

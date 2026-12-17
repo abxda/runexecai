@@ -62,7 +62,10 @@ type PendingPermission struct {
 
 // App is the whole running program.
 type App struct {
-	mu sync.Mutex
+	skills         map[string]Skill
+	skillDir       string
+	selectedSkills []Skill
+	mu             sync.Mutex
 
 	Version    string
 	AppDir     string
@@ -120,6 +123,7 @@ func NewApp(appDir, dataDir, version string) (*App, error) {
 		subs: map[chan struct{}]bool{}, level: store.Get().AutonomyDefault, summarizing: map[string]bool{},
 		agent: AgentState{Kind: "listo", Since: time.Now()},
 	}
+	a.loadSkills()
 	a.EnginePath = findEngine(appDir)
 	a.inv = DetectInventory(appDir, store.Get().RuntimeDir)
 	_ = os.WriteFile(filepath.Join(appDir, "INVENTARIO.md"), []byte(a.inv.Markdown()), 0o644)
@@ -708,6 +712,10 @@ func (a *App) stopEngineLocked() {
 		a.client = nil
 	}
 	a.acpSession = ""
+	if a.skillDir != "" {
+		_ = os.RemoveAll(a.skillDir)
+		a.skillDir = ""
+	}
 }
 
 func (a *App) ensureEngine(ctx context.Context) (*acp.Client, string, error) {
@@ -730,6 +738,14 @@ func (a *App) ensureEngine(ctx context.Context) (*acp.Client, string, error) {
 	root := a.project.Root
 	inv := a.inv
 	web := a.web
+	if a.skillDir != "" {
+		a.stopEngineLocked()
+	}
+	if err := a.stageSkillsLocked(); err != nil {
+		a.mu.Unlock()
+		return nil, "", err
+	}
+	dir, withSkills := a.skillDir, len(a.selectedSkills) > 0
 	a.mu.Unlock()
 
 	a.waitIsolation(ctx)
@@ -742,12 +758,19 @@ func (a *App) ensureEngine(ctx context.Context) (*acp.Client, string, error) {
 	// RunExecAi is the permission authority: it wants every write and every
 	// command, also the ones the engine's sandbox would run without asking.
 	args := []string{"acp", "--lean", "--always-ask"}
+	var extra []string
 	if web {
-		args = append(args, "--enabled-tools", strings.Join(webTools, ","))
+		extra = append(extra, webTools...)
+	}
+	if withSkills {
+		extra = append(extra, "skill")
+	}
+	if len(extra) > 0 {
+		args = append(args, "--enabled-tools", strings.Join(extra, ","))
 	}
 	cmd := exec.Command(a.EnginePath, args...)
 	cmd.Dir = root
-	cmd.Env = AgentEnv(inv, a.DataDir)
+	cmd.Env = setEnv(AgentEnv(inv, a.DataDir), "ZERO_SKILLS_DIR", dir)
 	if isolated {
 		cmd.Env = isolationEnv(cmd.Env, root, a.DataDir)
 	}
@@ -809,6 +832,9 @@ func (a *App) preambleLocked() string {
 	b.WriteString("- Sistema: " + system + ". Los comandos corren en " + shell + ".\n")
 	b.WriteString("- Herramientas ya disponibles por su nombre: " + a.inv.Summary() + ". No instales nada ni uses instaladores del sistema.\n")
 	b.WriteString("- El inventario completo, con los paquetes de Python y de R, está en " + metaDir + "/INVENTARIO.md. Léelo antes de usar un paquete que quizá no esté.\n")
+	for _, s := range a.selectedSkills {
+		b.WriteString("- Habilidad disponible mediante skill (" + s.Name + "): " + s.Description + ". No concede permisos.\n")
+	}
 	if a.web {
 		b.WriteString("- En esta sesión puedes buscar en internet con las herramientas mcp_exa_. Cada búsqueda la aprueba la persona: no pongas en la consulta datos de sus archivos.\n")
 	} else {
@@ -905,6 +931,18 @@ func (a *App) startLocked(text string) {
 	if a.session.Title == "" {
 		a.session.Title = clip(text, 70)
 	}
+	selected := a.selectSkillsLocked(text)
+	if len(selected) != len(a.selectedSkills) {
+		a.stopEngineLocked()
+	} else {
+		for i, s := range selected {
+			if s.Hash != a.selectedSkills[i].Hash || a.checkSkill(s) != nil {
+				a.stopEngineLocked()
+				break
+			}
+		}
+	}
+	a.selectedSkills = selected
 	a.current, a.running = e, true
 	a.setAgentLocked("preparando", "Guardando un punto de regreso")
 	a.saveLocked()
@@ -1166,6 +1204,14 @@ func (a *App) stepLocked(e *Encargo, t toolCallView) *Step {
 	in := t.input()
 	step := &Step{ID: t.ToolCallID, Tool: ask.tool, Path: ask.path, Cmd: ask.cmd, State: "curso", Started: time.Now(), Kind: "otro", Title: t.Title}
 	switch {
+	case ask.tool == "skill" && t.Meta[toolNameKey] != nil:
+		name := str(in, "name", "skill")
+		for _, s := range a.selectedSkills {
+			if name == s.Name {
+				step.Kind = "habilidad"
+				step.Skill = name
+			}
+		}
 	case ask.isExec:
 		step.Kind = "ejecutar"
 	case ask.isWrite:
@@ -1317,6 +1363,12 @@ func (a *App) Notify(method string, params json.RawMessage) {
 					}
 				default:
 					continue
+				}
+				if step.Skill != "" && step.State == "hecho" {
+					s := a.skills[step.Skill]
+					s.Uses++
+					s.Last = now.Format("2006-01-02 15:04")
+					_ = a.saveSkillLocked(s)
 				}
 				step.Ended = &now
 				if step.Kind != "leer" {
@@ -1910,6 +1962,8 @@ type Deliverable struct {
 
 // State is everything the interface needs to draw itself.
 type State struct {
+	Skills []Skill `json:"habilidades"`
+
 	Version     string              `json:"version"`
 	OS          string              `json:"os"`
 	AppDir      string              `json:"appDir"`
@@ -1963,6 +2017,10 @@ func (a *App) Snapshot() State {
 	st.Isolation.Mode = IsolationMode(st.Settings.Isolation)
 	st.Isolation.Active = a.isolationActiveLocked()
 	st.Settings.APIKey = ""
+	for _, s := range a.skills {
+		st.Skills = append(st.Skills, s)
+	}
+
 	if a.project == nil || a.session == nil {
 		return st
 	}

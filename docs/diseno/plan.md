@@ -31,3 +31,9 @@ No publicar. Primero resolver el arranque de las herramientas, la señal de ejec
 ## Extensión de ACP autorizada
 
 Se confirmó en sesiones de prueba de Windows que un comando rechazado queda sin marca, uno aislado registra archivos y una salida aprobada registra fuera. El resultado de la sonda limita el nivel de red mostrado. Los procesos largos pueden seguir después de que termine la llamada. Falta señal del proceso interior en Linux. Las pruebas de ACP, ejecución y aislamiento pasaron en Windows. El problema de inicio de Python sigue presente.
+
+## Biblioteca
+
+La ruta ACP de internal/cli/acp.go construye newCoreRegistryScoped sin activar los complementos. CoreToolsScoped registra NewSkillTool, que usa skills.Load sobre el directorio explícito. La mezcla con .agents y complementos está en plugins.mergeSkills, fuera de esta ruta. El motor recibe un directorio temporal con copias de los documentos aprobados. El texto se vuelve a validar al preparar la selección. Los cambios externos no se aceptan automáticamente.
+
+Medición de tests/smoke.py --features con el simulador, que divide los bytes del cuerpo entre cuatro. En proyectos nuevos con el mismo encargo, 0, 3 y 20 activas dieron 2914, 3129 y 3129 unidades de entrada. Se seleccionan como máximo tres por coincidencia de palabras y después por nombre. Las cifras incluyen el esquema de la herramienta. No son medidas del tokenizador de un modelo real.

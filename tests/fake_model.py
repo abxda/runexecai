@@ -27,6 +27,7 @@ PORT = int(sys.argv[1])
 PYTHON = "python" if sys.platform == "win32" else "python3"
 MARKER = "marcador-rx-5519"
 SCRIPTS = {
+    "PRUEBA-HABILIDAD": [("skill", {"name": "ordenar-00"})],
     "PRUEBA-ARCHIVO": [
         ("write_file", {"path": "prueba.txt", "content": "escrito por la prueba\n"}),
         ("exec_command", {"cmd": "echo " + MARKER}),

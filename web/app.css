@@ -258,3 +258,7 @@ button.proj>.ic{margin-left:auto;color:var(--accent);width:20px;height:20px}
 @keyframes signal{50%{transform:scale(1.18)}}
 }
 @media(max-width:750px){.status-strip{gap:1px;padding:4px}.status-item{font-size:11px;padding:4px}.status-item:not(.using) svg{display:none}}
+
+[data-view=habilidades] summary{cursor:pointer;font-weight:600}
+[data-view=habilidades] label{display:grid;gap:6px;margin-block:12px}
+[data-view=habilidades] details p,[data-view=habilidades] details .pre{margin:10px 0}
