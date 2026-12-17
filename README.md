@@ -6,7 +6,7 @@
 
 ![RunExecAi crea un resumen mensual en Excel y conserva el libro original](docs/img/bitacora.png)
 
-*Ejemplo de la rama principal con datos de prueba y un modelo simulado. La versión publicada 0.3.1 admite la mochila 6.0. La franja de estado, las habilidades, las conexiones y el aislamiento de archivos de Windows que aparecen en estas capturas corresponden a la versión en desarrollo.*
+*RunExecAi 0.4.0 en Windows. Ejemplo con un libro de ventas y un modelo simulado. El agente creó Resumen.xlsx y conservó el original.*
 
 RunExecAi es un programa portable para Windows y Linux. Se parece a un entorno de desarrollo en que trabaja sobre una carpeta de proyecto, pero **no edita código**: el trabajo lo hace un agente, y la pantalla está hecha para que una persona lo dirija y lo vigile. Funciona con cualquier modelo que hable el protocolo de OpenAI (vLLM, Ollama, LM Studio…), incluido uno que corra dentro de tu red.
 
@@ -75,7 +75,7 @@ La mochila es opcional. Incluye Python 3.13.15 con pandas, NumPy, openpyxl y Mat
 
 **Si ya tienes la 5.0**, descomprime el programa en una carpeta nueva e instala allí la 6.0. Así puedes conservar la copia anterior. El instalador no sobrescribe otra carpeta `runtime` ni otro ZIP del mismo nombre.
 
-**Pruebas en Windows.** Se comprobó la instalación en 0.3.1. Con el motor en desarrollo se probaron Excel, gráficos y la denegación de escrituras externas. En este equipo, R imprimió el resultado y falló al cerrar después de cargar ggplot2 o dplyr. Git sigue teniendo limitaciones dentro del aislamiento. Usa solo mochilas de confianza.
+**Pruebas en Windows.** Se comprobó la instalación en 0.3.1. Con el motor de la versión 0.4.0 se probaron Excel, gráficos y la denegación de escrituras externas. En este equipo, R imprimió el resultado y falló al cerrar después de cargar ggplot2 o dplyr. Git sigue teniendo limitaciones dentro del aislamiento. Usa solo mochilas de confianza.
 
 **Visual C++ en Windows.** Para la variante sin bibliotecas de Microsoft usa una versión de RunExecAi con comprobación de Visual C++ (posterior a 0.3.0). Si falta este componente, pulsa **Descargar de Microsoft**, abre el instalador, comprueba que el editor sea Microsoft Corporation y sigue sus instrucciones. Vuelve al asistente y pulsa **Ya lo instalé · Comprobar**. No se mueve el ZIP hasta que el equipo esté preparado. En una red sin internet, trae el [instalador oficial x64](https://aka.ms/vc14/vc_redist.x64.exe) desde otro equipo. Windows puede solicitar permisos de administrador.
 
@@ -170,7 +170,7 @@ Windows x64 y Linux x64. macOS no tiene paquete todavía; el código no tiene na
 
 [Apache 2.0](LICENSE). El motor incluido en los paquetes es Zero, bajo licencia MIT ([texto](third_party/zero/LICENSE)); ver [NOTICE](NOTICE). RunExecAi no está afiliado al proyecto Zero.
 
-## Pruebas de 0.4.0
+## Novedades de 0.4.0
 
 La franja superior separa lo que está disponible de lo que el agente usa. Al pulsar el escudo puedes revisar la prueba de escritura y cambiar la protección para el próximo encargo. En la bitácora, pulsa un contador para ver solo esos pasos. Un permiso rechazado no cuenta como ejecución.
 
