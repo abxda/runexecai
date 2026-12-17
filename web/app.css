@@ -69,6 +69,8 @@ nav.views button.on{background:var(--accent-soft);color:var(--accent);font-weigh
 .pack strong{font-size:15px}
 .pack p{color:var(--ink-2)}
 .dialog .content p{overflow-wrap:anywhere}
+.dialog:has(#vc-title){font:14px/1.5 'Segoe UI',system-ui,sans-serif}
+#vc-title{letter-spacing:-.01em}
 .banner.auto{background:var(--accent);color:var(--accent-ink)}
 .banner.auto .btn{background:transparent;border-color:currentColor;color:inherit}
 .banner.info{background:var(--accent-soft);border-bottom:1px solid var(--accent-line)}

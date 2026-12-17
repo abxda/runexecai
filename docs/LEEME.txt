@@ -24,6 +24,10 @@ HERRAMIENTAS PORTABLES (opcional)
   ejecutarán las herramientas para comprobarlas. Reserva 5 GB libres.
   "Mover y configurar" deja el ZIP junto al programa, extrae runtime y
   retira el original al terminar. No sustituye otra mochila.
+  Si falta Visual C++ x64, pulsa "Descargar de Microsoft", abre el
+  instalador y verifica que el editor sea Microsoft Corporation. Al acabar,
+  vuelve y pulsa "Ya lo instalé". No compartas la carpeta extraída:
+  usa el ZIP original en cada equipo.
   Las herramientas trabajan en este equipo; el modelo sigue en el servidor
   que hayas elegido.
 

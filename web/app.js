@@ -702,12 +702,18 @@ ${row('Máximo de pasos por encargo', 'Al llegarle, el agente para. Si quieres q
 function renderModal() {
   const m = ui.modal;
   const packIcon = '<img src="img/mochila.svg" width="48" height="48" alt="">';
+  if (m?.type === 'pack' && (m.checking || m.missing || m.checkError)) return `<div class="dialog" role="dialog" aria-labelledby="vc-title"><header>${packIcon}<h2 id="vc-title">${m.checking ? 'Comprobando la mochila…' : m.checkError ? 'No se pudo comprobar el ZIP' : 'Falta un componente de Microsoft'}</h2></header><div class="content">
+${m.checking ? spinner() : m.checkError ? `<p role="alert">${esc(m.checkError)}</p>` : `<p>Python necesita <strong>Microsoft Visual C++ x64</strong>. Solo tienes que instalarlo una vez en este equipo.</p>
+<ol><li>Descarga el instalador directamente de Microsoft.</li><li>Abre <strong>VC_redist.x64.exe</strong>, comprueba que el editor sea Microsoft Corporation y sigue las instrucciones. Windows podría pedir permisos de administrador.</li><li>Vuelve aquí y pulsa <strong>Ya lo instalé</strong>.</li></ol>
+<div><a class="btn btn-p" href="https://aka.ms/vc14/vc_redist.x64.exe" target="_blank" rel="noopener noreferrer">Descargar de Microsoft ${I.open}</a></div>
+<p class="muted small">No se ha movido tu ZIP. Si no tienes internet, puedes traer el instalador oficial de otro equipo.</p>`}</div>
+<footer><button class="btn" data-a="closemodal">Cancelar</button>${m.checking ? '' : `<button class="btn" data-a="checkPack">${m.checkError ? 'Reintentar' : 'Ya lo instalé · Comprobar'}</button>`}</footer></div>`;
   if (ui.installing) return `<div class="dialog"><header>${packIcon}<h2>Preparando la mochila</h2></header><div class="content"><div class="row" role="status">${spinner()}${esc(S.busy || 'Preparando archivos…')}</div><p>Puede tardar varios minutos. Mantén la ventana abierta.</p></div></div>`;
   if (m?.type === 'pack') return `<div class="dialog"><header>${packIcon}<h2>¿Usar esta mochila?</h2></header><div class="content">
 <div class="pre mono">${esc(m.path)}</div><p>Se moverá el ZIP a <strong>${esc(S.appDir)}</strong> y se extraerá allí en la carpeta <strong>runtime</strong>. El original solo se retira al terminar correctamente. Reserva 5 GB libres.</p>
 <p class="soft">Las herramientas trabajarán en tu equipo. La IA seguirá usando el servidor que configures.</p>
 <p class="banner warn">Solo continúa si confías en el origen del ZIP. Se ejecutarán programas de la mochila para comprobarlos.</p>
-${m.error ? `<div class="pre" role="alert">${esc(m.error)}</div>` : ''}</div>
+${m.error ? `<div class="pre" role="alert">${esc(m.error)}</div>${m.error.includes('Visual C++') ? '<a href="https://aka.ms/vc14/vc_redist.x64.exe" target="_blank" rel="noopener noreferrer">Actualizar Visual C++ x64 desde Microsoft</a>' : ''}` : ''}</div>
 <footer><button class="btn" data-a="closemodal">Cancelar</button><button class="btn btn-p" data-a="installPack">Mover y configurar</button></footer></div>`;
   if (m?.type === 'ready') return `<div class="dialog"><header>${packIcon}<h2>Tu mochila está lista</h2></header><div class="content"><p>La IA usará estas herramientas locales en tu próximo encargo.</p><div>${toolsList()}</div></div><footer><button class="btn btn-p" data-a="closemodal">Continuar</button></footer></div>`;
   if (ui.restarting) return `<div class="dialog"><header><h2>Reiniciando con la versión nueva…</h2></header><div class="content"><div class="row">${spinner(18)}<span>RunExecAi vuelve en unos segundos. No cierres esta ventana.</span></div></div><footer></footer></div>`;
@@ -774,7 +780,23 @@ async function cd(path) {
 
 const actions = {
   skipPack() { ui.skipPack = true; render(); },
-  pack(el) { ui.modal = { type: 'pack', path: el.dataset.path }; render(); },
+  pack(el) { ui.modal = { type: 'pack', path: el.dataset.path }; actions.checkPack(); },
+  async checkPack() {
+    const m = ui.modal;
+    m.checking = true;
+    m.checkError = '';
+    render();
+    try {
+      const result = await api('tools/check', { path: m.path });
+      if (result.faltaVisualCPP && m.missing) toast('Aún falta Visual C++ x64. Termina la instalación o reinicia si Windows lo pide.');
+      m.missing = result.faltaVisualCPP;
+    } catch (err) {
+      m.checkError = err.message;
+    } finally {
+      m.checking = false;
+      render();
+    }
+  },
   async installPack() {
     const m = ui.modal;
     ui.installing = true;

@@ -1,22 +1,27 @@
 """Empaqueta el laboratorio Windows sin modificar las herramientas originales."""
 import argparse
+import io
+import json
+import re
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
-def launchers(archive, root):
-    # Los .exe de distlib guardan la ruta absoluta del Python que los creó.
-    # Python puede abrirlos como aplicaciones ZIP desde su nueva ubicación.
-    for script in sorted((root / "python" / "Scripts").iterdir()):
-        if not script.is_file():
-            continue
-        with script.open("rb") as f:
-            header = f.read(256 * 1024)
-        if b"python.exe" not in header.lower() or b"#!" not in header:
-            continue
-        archive.writestr(f"runtime/python/{script.stem}.cmd",
-                         f'@"%~dp0python.exe" "%~dp0Scripts\\{script.name}" %*\r\n')
-    archive.writestr("runtime/python/pip.cmd", '@"%~dp0python.exe" -m pip %*\r\n')
+def add_script(archive, script):
+    data = script.read_bytes()
+    if not re.search(rb'#![^\r\n]{0,512}python\.exe"?\r?\n', data[:256 * 1024], re.I):
+        return False
+    # Los lanzadores de distlib contienen el intérprete absoluto y un ZIP.
+    if script.suffix.lower() == ".exe":
+        with ZipFile(io.BytesIO(data)) as launcher:
+            data = launcher.read("__main__.py")
+    elif data.startswith(b"#!"):
+        data = data.split(b"\n", 1)[1]
+    name = script.stem + ".py"
+    archive.writestr("runtime/python/Scripts/" + name, data)
+    archive.writestr(f"runtime/python/{script.stem}.cmd",
+                     f'@"%~dp0python.exe" "%~dp0Scripts\\{name}" %*\r\n')
+    return True
 
 
 if __name__ == "__main__":
@@ -32,9 +37,22 @@ if __name__ == "__main__":
         if not (root / tool).is_file():
             parser.error(f"Falta {tool}")
     with ZipFile(args.zip, "x", ZIP_DEFLATED, compresslevel=1) as archive:
+        archive.writestr("runtime/visual-cpp-x64.txt",
+                         "Microsoft Visual C++ v14 x64: https://aka.ms/vc14/vc_redist.x64.exe\r\n")
+        archive.writestr("runtime/python/pip.cmd", '@"%~dp0python.exe" -m pip %*\r\n')
         for path in sorted(root.rglob("*")):
             if path.is_symlink() or path.is_junction():
                 raise ValueError(f"No se admiten enlaces: {path}")
-            if path.is_file() or not any(path.iterdir()):
-                archive.write(path, "runtime/" + path.relative_to(root).as_posix())
-        launchers(archive, root)
+            rel = path.relative_to(root).as_posix()
+            if "__pycache__" in path.parts or path.suffix.lower() in {".pyc", ".pdb"} or path.name == "direct_url.json":
+                continue
+            if re.fullmatch(r"(msvcp|vcruntime|vcomp|concrt|vccorlib|msvcr)\d+[\w-]*\.dll", path.name, re.I):
+                continue
+            if rel == "version.json":
+                version = json.loads(path.read_text(encoding="utf-8-sig"))
+                archive.writestr("runtime/version.json", json.dumps(
+                    {k: version[k] for k in ("laboratorio", "componentes")}, ensure_ascii=False, indent=2))
+            elif path.parent == root / "python" / "Scripts" and path.is_file() and add_script(archive, path):
+                continue
+            elif path.is_file() or not any(path.iterdir()):
+                archive.write(path, "runtime/" + rel)

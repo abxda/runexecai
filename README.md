@@ -64,7 +64,9 @@ La mochila es un ZIP independiente del programa. Si no hay herramientas portable
 
 Usa solo una mochila de confianza: el programa ejecuta las cinco herramientas para comprobarlas. Para la versión 5.0 reserva 5 GB libres. RunExecAi copia el ZIP junto al ejecutable, extrae `runtime` y solo retira el original tras comprobar la instalación. Si el ZIP ya está junto al ejecutable, lo usa allí. No reemplaza otra carpeta `runtime` ni otro ZIP del mismo nombre.
 
-Las herramientas se ejecutan en Windows sin modificar el `PATH` del sistema. La mochila no incluye un modelo: los encargos siguen yendo al servidor de IA configurado. Para mover la instalación, lleva la carpeta completa de RunExecAi.
+**Visual C++ en Windows.** Para la variante sin bibliotecas de Microsoft usa una versión de RunExecAi con comprobación de Visual C++ (posterior a 0.3.0). Si falta este componente, pulsa **Descargar de Microsoft**, abre el instalador, comprueba que el editor sea Microsoft Corporation y sigue sus instrucciones. Vuelve al asistente y pulsa **Ya lo instalé · Comprobar**. No se mueve el ZIP hasta que el equipo esté preparado. En una red sin internet, trae el [instalador oficial x64](https://aka.ms/vc14/vc_redist.x64.exe) desde otro equipo. Windows puede solicitar permisos de administrador.
+
+Las herramientas se ejecutan en Windows sin modificar el `PATH` del sistema. La mochila no incluye un modelo: los encargos siguen yendo al servidor de IA configurado. El ZIP no incluye los redistribuibles de Microsoft. Al instalar, RunExecAi crea copias locales de las bibliotecas del propio equipo con los nombres y rutas que necesitan NumPy, pandas, PyArrow y scikit-learn. No redistribuyas la carpeta extraída: usa el ZIP original y comprueba los requisitos en cada equipo.
 
 Para reconstruir el ZIP desde un laboratorio Windows ya preparado, usa Python 3.13 y un nombre de salida nuevo:
 
@@ -72,7 +74,7 @@ Para reconstruir el ZIP desde un laboratorio Windows ya preparado, usa Python 3.
 & C:\00_test_zero\runtime\python\python.exe scripts\mochila.py C:\00_test_zero\runtime ..\Mochila-Windows-x64-5.0.zip
 ```
 
-El empaquetador conserva los archivos del laboratorio y añade lanzadores relativos para los comandos de Python. Para probar los cinco programas con el entorno del agente, asigna a `RUNEXECAI_TEST_BACKPACK` la ruta absoluta de una copia de prueba ya equipada y ejecuta `go test -count=1 -v -run TestWindowsBackpack ./internal/core`.
+El empaquetador omite cachés, símbolos de depuración y bibliotecas de Visual C++ y genera lanzadores relativos para Python. Para probar los cinco programas con el entorno del agente, asigna a `RUNEXECAI_TEST_BACKPACK` la ruta absoluta de una copia de prueba ya equipada y ejecuta `go test -count=1 -v -run TestWindowsBackpack ./internal/core`.
 
 ### Usar una carpeta sin comprimir
 

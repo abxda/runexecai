@@ -16,11 +16,45 @@ func TestIncompleteBackpack(t *testing.T) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := os.WriteFile(filepath.Join(dir, incompletePack), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if FindRuntimeDir(app, dir) != "" {
 		t.Fatal("se activó una mochila incompleta")
+	}
+}
+
+func TestVisualCPPBeforeMoving(t *testing.T) {
+	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
+		t.Skip("solo Windows x64")
+	}
+	root := t.TempDir()
+	t.Setenv("SystemRoot", root)
+	app := &App{AppDir: t.TempDir()}
+	archive := filepath.Join(root, "mochila.zip")
+	f, err := os.Create(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := zip.NewWriter(f)
+	if _, err := w.Create("runtime/visual-cpp-x64.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.InstallBackpack(archive); err == nil || !strings.Contains(err.Error(), "Visual C++") {
+		t.Fatalf("se esperaba el aviso de Visual C++: %v", err)
+	}
+	if _, err := os.Stat(archive); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := os.ReadDir(app.AppDir); err != nil || len(files) != 0 {
+		t.Fatalf("se modificó la carpeta antes de instalar Visual C++: %v %v", files, err)
 	}
 }
 

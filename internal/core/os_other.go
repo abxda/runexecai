@@ -12,6 +12,10 @@ import (
 
 func hideWindow(cmd *exec.Cmd) {}
 
+func visualCPPReady() bool { return false }
+
+func prepareVisualCPP(string) error { return os.ErrInvalid }
+
 func opener() string {
 	if runtime.GOOS == "darwin" {
 		return "open"

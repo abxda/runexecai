@@ -2,16 +2,37 @@ package core
 
 import (
 	"archive/zip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 const incompletePack = ".mochila-incompleta"
+
+// Check the selected archive before moving it. Older bundles are self-contained.
+func NeedsVisualCPP(source string) (bool, error) {
+	if !filepath.IsAbs(source) || !strings.EqualFold(filepath.Ext(source), ".zip") {
+		return false, errors.New("elige el archivo ZIP de la mochila")
+	}
+	z, err := zip.OpenReader(source)
+	if err != nil {
+		return false, fmt.Errorf("no se puede leer la mochila ZIP: %w", err)
+	}
+	defer z.Close()
+	for _, f := range z.File {
+		if f.Name == "runtime/visual-cpp-x64.txt" {
+			return !visualCPPReady(), nil
+		}
+	}
+	return false, nil
+}
 
 // InstallBackpack publishes only a complete runtime. FindRuntimeDir discovers
 // it relative to the executable even after moving the application to a USB.
@@ -36,6 +57,11 @@ func (a *App) InstallBackpack(source string) error {
 	info, err := os.Lstat(source)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 4<<30 {
 		return errors.New("elige un ZIP local de hasta 4 GB, no un enlace")
+	}
+	if missing, err := NeedsVisualCPP(source); err != nil {
+		return err
+	} else if missing {
+		return errors.New("instala Microsoft Visual C++ x64 y vuelve a comprobar")
 	}
 	dest := filepath.Join(a.AppDir, "runtime")
 	if _, err := os.Lstat(dest); !os.IsNotExist(err) {
@@ -99,6 +125,20 @@ func (a *App) InstallBackpack(source string) error {
 		return err
 	}
 	a.setBusy("Comprobando las cinco herramientas")
+	if _, err := os.Stat(filepath.Join(dest, "visual-cpp-x64.txt")); err == nil {
+		if err := prepareVisualCPP(dest); err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, filepath.Join(dest, "python", "python.exe"), "-I", "-B", "-c", "import numpy, pandas, pyarrow, sklearn, faiss, onnxruntime")
+		hideWindow(cmd)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("no arrancaron las bibliotecas de Python. Actualiza Visual C++ x64 y vuelve a intentarlo: %w\n%s", err, output)
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
 	inv := detectTools(dest)
 	for _, t := range inv.Tools {
 		if !t.Ready || t.Origin != "portable" || t.Version == "" {

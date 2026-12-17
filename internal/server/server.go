@@ -161,6 +161,19 @@ func (s *Server) Serve() error {
 		writeJSON(w, http.StatusOK, s.App.TestModel(r.Context(), in.URL, in.Key, in.Model, in.Save))
 	})
 	api("tools/rescan", func(w http.ResponseWriter, r *http.Request) { s.App.RescanTools(); ok(w) })
+	api("tools/check", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Path string }
+		if err := decode(r, &in); err != nil {
+			fail(w, err)
+			return
+		}
+		missing, err := core.NeedsVisualCPP(in.Path)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"faltaVisualCPP": missing})
+	})
 	api("tools/install", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Path string }
 		if err := decode(r, &in); err != nil {
