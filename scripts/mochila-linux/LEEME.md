@@ -54,8 +54,8 @@ huella de cada descarga, y `construir.sh` no usa ninguna sin comprobarla.
 Lo que cualquier escritorio Linux ya trae: glibc 2.28 o posterior, los
 certificados raíz (`ca-certificates`), `fontconfig` con alguna tipografía,
 `libexpat`, `glib` y la orden `which`. R usa los cinco últimos para las
-gráficas y para arrancar. Los paquetes `rgl` y `tcltk` de R abren además
-OpenGL y X11, así que solo cargan con escritorio gráfico.
+gráficas y para arrancar. Los paquetes `rgl` y `tcltk` de R usan además
+OpenGL y X11 para abrir ventanas.
 
 ## Probarla
 
@@ -66,10 +66,21 @@ donde se construyó:
 
     scripts/mochila-linux/probar-en.sh /ruta/a/RunExecAi/runtime
 
+Si una imagen no logra instalar su base (sin red o con el espejo de paquetes
+caído), esa distribución se cuenta como no probada y el guion termina con 75.
+La versión 1.0 pasó en AlmaLinux 8, Debian 12, Ubuntu 22.04 y 24.04, Fedora 45,
+Arch y openSUSE Tumbleweed; openSUSE Leap 15.6 no se pudo preparar.
+
 La prueba del programa entero instala el ZIP por la API y hace un encargo con
 las cinco herramientas (la instalación mueve el ZIP, así que pásale una copia):
 
     python3 tests/smoke.py --app <RunExecAi descomprimido> --work <carpeta> --mochila <copia del ZIP> --portable-python
+
+`probar-aislada.sh` hace esa misma prueba dentro de un contenedor sin ninguna
+herramienta instalada y exige que el aislamiento de comandos quede activo.
+Sirve en equipos donde el aislamiento no arranca, como Ubuntu con AppArmor:
+
+    scripts/mochila-linux/probar-aislada.sh <RunExecAi-…-linux-x64.tar.gz> <Mochila-Linux-x64-1.0.zip> <carpeta de trabajo>
 
 ## Antes de publicarla
 

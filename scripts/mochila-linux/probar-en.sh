@@ -26,12 +26,21 @@ elif command -v pacman >/dev/null; then
   pacman -Sy --noconfirm --needed which ca-certificates fontconfig ttf-dejavu expat glib2 >/dev/null
 fi
 SH
-bad=0
+# Si la imagen no logra instalar esa base (sin red, espejo caído o lento), la
+# distribución se cuenta como no probada, no como fallo de la mochila.
+bad=0; skipped=0
 for image in "$@"; do
   echo "##### $image"
-  "$ENGINE" run --rm -e RED="${RED:-si}" -v "$RT":/opt/otra/ruta/runtime:ro -v "$HERE/probar.sh":/probar.sh:ro "$image" \
-    sh -c "$BASE"' 2>&1 | tail -n 3; sh /probar.sh /opt/otra/ruta/runtime' 2>&1 | grep -v -E '^(Trying to pull|Getting image|Copying |Writing manifest|Storing signatures)' || true
-  [ "${PIPESTATUS[0]}" -eq 0 ] || bad=$((bad+1))
+  "$ENGINE" run --rm -e RED="${RED:-si}" -e BASE="$BASE" -e ESPERA="${ESPERA:-600}" -v "$RT":/opt/otra/ruta/runtime:ro -v "$HERE/probar.sh":/probar.sh:ro "$image" \
+    sh -c 'if ! timeout "$ESPERA" sh -c "$BASE" >/tmp/base.log 2>&1; then tail -n 3 /tmp/base.log; exit 75; fi; sh /probar.sh /opt/otra/ruta/runtime' 2>&1 |
+    grep -v -E '^(Trying to pull|Getting image|Copying |Writing manifest|Storing signatures)'
+  code="${PIPESTATUS[0]}"
+  case "$code" in
+    0) ;;
+    75) skipped=$((skipped+1)); echo "No se pudo preparar la imagen: no se probó." ;;
+    *) bad=$((bad+1)) ;;
+  esac
 done
-[ $bad -eq 0 ] && echo "##### La mochila pasó en las $# distribuciones." || echo "##### Falló en $bad de $# distribuciones."
-[ $bad -eq 0 ]
+if [ $bad -gt 0 ]; then echo "##### Falló en $bad de $# distribuciones."; exit 1; fi
+if [ $skipped -gt 0 ]; then echo "##### Pasó en $(($# - skipped)) distribuciones; $skipped no se pudieron preparar."; exit 75; fi
+echo "##### La mochila pasó en las $# distribuciones."
