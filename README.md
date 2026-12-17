@@ -55,7 +55,7 @@ El agente trabaja **dentro de la carpeta del proyecto**. Salir de ella requiere 
 
 - **Comandos aislados.** El sistema operativo impide que un comando escriba fuera del proyecto o use la red. Es el caso de Linux cuando el sistema permite a `bubblewrap` crear espacios de nombres.
 - **Sin aislamiento.** Un comando aprobado tiene los permisos de tu cuenta. RunExecAi pregunta si el texto menciona una ruta de fuera, pero no puede controlar lo que haga el programa por dentro.
-- **Windows en pruebas.** Con aislamiento se usa cmd. En el equipo de prueba la escritura de fuera quedó bloqueada y la conexión local funcionó. No se probaron los filtros de red con administrador. Python, R y Git de la mochila no arrancaron con la restricción. La prueba de conexión local no certifica todos los destinos ni protocolos.
+- **Windows en pruebas.** Con aislamiento se usa cmd. En el equipo de prueba la escritura de fuera quedó bloqueada y la conexión local funcionó. No se probaron los filtros de red con administrador. R devolvió 42. Python y Git de la mochila fallaron con la restricción. La prueba de conexión local no certifica todos los destinos ni protocolos.
 
 ## Herramientas portables
 

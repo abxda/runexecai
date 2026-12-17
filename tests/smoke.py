@@ -25,6 +25,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--app", required=True)
 parser.add_argument("--work", required=True)
 parser.add_argument("--portable-python", action="store_true")
+parser.add_argument("--analysis",action="store_true")
 parser.add_argument("--features", action="store_true")
 parser.add_argument("--update-to", default="")
 parser.add_argument("--expect-isolation", choices=["si", "no", "da-igual"], default="da-igual")
@@ -307,6 +308,28 @@ def feature_test():
     app = App()
     try:
         assert app.call("model/test", {"URL": "127.0.0.1:%d" % port, "Save": True})["ok"]
+        if args.analysis:
+            assert app.call("project/create", {"parent": WORK, "name": "Recibos"})["ok"]
+            for i in range(4):
+                if i == 2:
+                    assert app.call("session/new", {})["ok"]
+                app.run("Ordenar recibos para a@example.org en 127.0.0.1 con clave=privada")
+            assert not app.state()["analisis"]["activo"]
+            assert app.call("settings",{"habilidadesAutomaticas":"red"})["ok"]
+            start = time.monotonic()
+            while time.monotonic()-start < 85:
+                state = app.state()
+                if state["analisis"].get("actividad"):
+                    break
+                time.sleep(.5)
+            check("espera un minuto completo", time.monotonic()-start >= 59.5)
+            proposals = state.get("habilidades") or []
+            check("propone una habilidad sin activarla",len(proposals)==1 and proposals[0]["estado"]=="Propuestas",state["analisis"])
+            check("registra el costo",state["analisis"]["tokens"] > 0)
+            with open(os.path.join(APP, "data", "habilidades", "indice", "episodios.jsonl"),encoding="utf-8") as f:
+                stored = f.read()
+                check("no guarda correo, IP ni clave",all(x not in stored for x in ["example.org","127.0.0.1","privada"]))
+            return
         previous = 0
         for count in (0, 3, 20):
             assert app.call("project/create", {"parent": WORK, "name": "Caso%02d" % count})["ok"]
@@ -345,7 +368,7 @@ def feature_test():
             model.kill()
 
 
-if args.features:
+if args.features or args.analysis:
     feature_test()
 elif args.update_to:
     update_test(args.update_to)

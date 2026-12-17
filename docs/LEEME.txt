@@ -63,8 +63,8 @@ LO QUE CONVIENE SABER
   - Al abrir, RunExecAi prueba la escritura dentro y fuera de una carpeta
     y una conexión local. Con «Solo archivos» cuenta con que un comando
     puede usar la red. Sin aislamiento puede escribir con los permisos
-    de tu cuenta. En las pruebas de Windows con aislamiento, Python, R y
-    Git no arrancaron. Consulta el resultado en Permisos.
+    de tu cuenta. En las pruebas de Windows con aislamiento, R devolvió 42.
+    Python y Git fallaron. Consulta el resultado en Permisos.
   - Lo que encargas y lo que el agente lee viaja al servidor del modelo que
     configures. Si está en tu red, no sale de ella.
   - La búsqueda web viene apagada. Si la enciendes (solo dura la sesión), cada

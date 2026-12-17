@@ -47,7 +47,7 @@ func (s Skill) document() string {
 }
 func (s Skill) digest() string { return fmt.Sprintf("%x", sha256.Sum256([]byte(s.document()))) }
 func (s Skill) validate() error {
-	if !skillName.MatchString(s.Name) || !filepath.IsLocal(s.Name) || s.Name == "indice" || strings.HasSuffix(s.Name, "-") || strings.Contains(s.Name, "--") {
+	if !skillName.MatchString(s.Name) || !filepath.IsLocal(s.Name) || (s.Name == "indice" || s.Name == "papelera") || strings.HasSuffix(s.Name, "-") || strings.Contains(s.Name, "--") {
 		return errors.New("usa un nombre corto con letras minúsculas sin acentos, números y guiones")
 	}
 	if s.Body == "" || s.Description == "" || len(s.Description) > 250 || strings.ContainsAny(s.Description, "\r\n:#") {
@@ -73,26 +73,43 @@ func (s Skill) validate() error {
 func (a *App) skillRoot() string { return filepath.Join(a.DataDir, "habilidades") }
 func (a *App) loadSkills() {
 	a.skills = map[string]Skill{}
-	dirs, _ := os.ReadDir(a.skillRoot())
-	for _, d := range dirs {
-		if !d.IsDir() || !skillName.MatchString(d.Name()) || d.Name() == "indice" {
-			continue
+	for _, root := range []string{a.skillRoot(), filepath.Join(a.skillRoot(), "papelera")} {
+		dirs, _ := os.ReadDir(root)
+		for _, d := range dirs {
+			if !d.IsDir() || !skillName.MatchString(d.Name()) || d.Name() == "indice" || d.Name() == "papelera" {
+				continue
+			}
+			var s Skill
+			if readJSON(filepath.Join(root, d.Name(), "datos.json"), &s) != nil || s.Name != d.Name() {
+				continue
+			}
+			if _, exists := a.skills[s.Name]; exists {
+				continue
+			}
+			if root != a.skillRoot() {
+				s.State = "Archivadas"
+			} else if s.State == "Archivadas" {
+				s.State = "Pausadas"
+			}
+			if s.State == "Activas" && a.checkSkill(s) != nil {
+				s.State = "Pausadas"
+			}
+			a.skills[s.Name] = s
 		}
-		var s Skill
-		if readJSON(filepath.Join(a.skillRoot(), d.Name(), "datos.json"), &s) != nil || s.Name != d.Name() {
-			continue
-		}
-		if s.State == "Activas" && a.checkSkill(s) != nil {
-			s.State = "Pausadas"
-		}
-		a.skills[s.Name] = s
 	}
+}
+
+func (a *App) skillFolder(s Skill) string {
+	if s.State == "Archivadas" {
+		return filepath.Join(a.skillRoot(), "papelera", s.Name)
+	}
+	return filepath.Join(a.skillRoot(), s.Name)
 }
 func (a *App) checkSkill(s Skill) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
-	dir := filepath.Join(a.skillRoot(), s.Name)
+	dir := a.skillFolder(s)
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 2 {
 		return errors.New("la carpeta debe contener solo la habilidad y sus datos")
@@ -109,7 +126,7 @@ func (a *App) checkSkill(s Skill) error {
 	return nil
 }
 func (a *App) saveSkillLocked(s Skill) error {
-	if err := writeJSON(filepath.Join(a.skillRoot(), s.Name, "datos.json"), s); err != nil {
+	if err := writeJSON(filepath.Join(a.skillFolder(s), "datos.json"), s); err != nil {
 		return err
 	}
 	a.skills[s.Name] = s
@@ -119,10 +136,13 @@ func (a *App) createSkillLocked(s Skill) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
+	if _, exists := a.skills[s.Name]; exists {
+		return errors.New("ya existe una habilidad con ese nombre")
+	}
 	if err := os.MkdirAll(a.skillRoot(), 0700); err != nil {
 		return err
 	}
-	dir := filepath.Join(a.skillRoot(), s.Name)
+	dir := a.skillFolder(s)
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return errors.New("no pude crear la carpeta. Comprueba si el nombre ya existe")
 	}
@@ -158,9 +178,10 @@ func (a *App) ChangeSkill(in SkillAction) error {
 		if !ok {
 			return errors.New("no encuentro esa habilidad")
 		}
+		before := a.skillFolder(s)
 		switch in.Action {
 		case "abrir":
-			return OpenPath(filepath.Join(a.skillRoot(), s.Name, "SKILL.md"))
+			return OpenPath(filepath.Join(a.skillFolder(s), "SKILL.md"))
 		case "activar":
 			if err := a.checkSkill(s); err != nil {
 				return err
@@ -178,7 +199,29 @@ func (a *App) ChangeSkill(in SkillAction) error {
 		default:
 			return errors.New("acción desconocida")
 		}
+		after := a.skillFolder(s)
+		if before != after {
+			if err := os.MkdirAll(filepath.Dir(after), 0700); err != nil {
+				return err
+			}
+			for _, path := range []string{before, filepath.Dir(after)} {
+				real, err := filepath.EvalSymlinks(path)
+				root, rootErr := filepath.EvalSymlinks(a.skillRoot())
+				if err != nil || rootErr != nil || !within(root, real) {
+					return errors.New("no se puede mover la habilidad fuera de la biblioteca")
+				}
+			}
+			if _, err := os.Lstat(after); !os.IsNotExist(err) {
+				return errors.New("el destino ya existe")
+			}
+			if err := os.Rename(before, after); err != nil {
+				return err
+			}
+		}
 		if err := a.saveSkillLocked(s); err != nil {
+			if before != after {
+				_ = os.Rename(after, before)
+			}
 			return err
 		}
 	}

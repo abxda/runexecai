@@ -68,3 +68,35 @@ func TestLocalProposal(t *testing.T) {
 		t.Fatal("duplicate")
 	}
 }
+
+func TestAnalysisNeverStartsDuringRequest(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Update(func(s *Settings) { s.SkillMode = "red"; s.ModelURL = "http://127.0.0.1:1/v1" }); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{store: store, running: true}
+	a.analyze()
+	if a.analysis.Active || a.analysisDone != nil || len(a.analysis.Log) > 0 {
+		t.Fatal("analysis during request")
+	}
+	a.scheduleLocked()
+	if a.analysisTimer != nil {
+		t.Fatal("unexpected idle worker")
+	}
+}
+
+func TestCancelAnalysisWaitsForCleanup(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	a := &App{analysisDone: done, analysisCancel: cancel}
+	go func() { <-ctx.Done(); close(done) }()
+	a.cancelAnalysis()
+	select {
+	case <-done:
+	default:
+		t.Fatal("cleanup pending")
+	}
+}

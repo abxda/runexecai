@@ -34,3 +34,50 @@ func TestSkillValidation(t *testing.T) {
 		t.Fatal("accepted modified content")
 	}
 }
+
+func TestNoUnapprovedSkills(t *testing.T) {
+	a := &App{DataDir: t.TempDir(), skills: map[string]Skill{}}
+	for _, name := range []string{"uno", "dos", "tres", "cuatro", "cinco"} {
+		s := Skill{Name: name, Description: "Organizar datos", Body: "Comparar totales.", State: "Activas"}
+		if name == "uno" {
+			s.State = "Pausadas"
+		}
+		if err := a.createSkillLocked(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.selectedSkills = a.selectSkillsLocked("tres")
+	if len(a.selectedSkills) != 3 || a.selectedSkills[0].Name != "tres" {
+		t.Fatal(a.selectedSkills)
+	}
+	if err := a.stageSkillsLocked(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(a.skillDir, "uno")); !os.IsNotExist(err) {
+		t.Fatal("paused skill in engine directory")
+	}
+	entries, err := os.ReadDir(a.skillDir)
+	if err != nil || len(entries) != 3 {
+		t.Fatal(err, entries)
+	}
+}
+
+func TestArchiveAndRestore(t *testing.T) {
+	a := &App{DataDir: t.TempDir(), skills: map[string]Skill{}}
+	s := Skill{Name: "ordenar", Description: "Ordenar recibos", Body: "Revisa totales.", State: "Pausadas"}
+	if err := a.createSkillLocked(s); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"archivar", "activar"} {
+		if err := a.ChangeSkill(SkillAction{Action: action, Name: s.Name}); err != nil {
+			t.Fatal(err)
+		}
+		a.loadSkills()
+		if err := a.checkSkill(a.skills[s.Name]); err != nil {
+			t.Fatal(err)
+		}
+		if (action == "archivar") != (a.skills[s.Name].State == "Archivadas") {
+			t.Fatal(a.skills)
+		}
+	}
+}

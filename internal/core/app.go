@@ -932,12 +932,18 @@ func clip(text string, n int) string {
 
 // Submit starts an encargo, or queues it behind the one in progress.
 func (a *App) Submit(text string) error {
-	a.cancelAnalysis()
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return errors.New("escribe qué quieres encargar")
 	}
-	a.mu.Lock()
+	for {
+		a.cancelAnalysis()
+		a.mu.Lock()
+		if !a.analysis.Active {
+			break
+		}
+		a.mu.Unlock()
+	}
 	defer a.mu.Unlock()
 	if a.project == nil {
 		return errors.New("abre un proyecto primero")

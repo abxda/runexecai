@@ -125,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not request.get("stream"):
             answer = SUMMARY
-            if "PROPUESTA_LOCAL" in request["messages"][0]["content"]:
+            if request.get("messages") and "PROPUESTA_LOCAL" in request["messages"][0]["content"]:
                 answer = "Organizar recibos por mes\nCuándo usarla\nAl ordenar recibos.\nPasos\nRevisa las fechas.\nErrores a evitar\nNo mezcles meses.\nCómo comprobar el resultado\nCompara las cantidades."
             self.reply("application/json", json.dumps({"choices": [
                 {"index": 0, "message": {"role": "assistant", "content": answer}, "finish_reason": "stop"}],

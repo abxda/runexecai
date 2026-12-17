@@ -49,3 +49,9 @@ El modo de red usa el servidor ya configurado para el modelo. Cambiar de servido
 Zero lee mcpServers del archivo de configuración. ACP no consume esa lista en session/new. La función withoutUnconfiguredDefaultMCPServers solo descarta servidores integrados no configurados. Por ello se escriben únicamente los aprobados para la sesión y se limita la lista de herramientas a las acciones elegidas. La conexión puede intercambiar datos de inicio antes de una llamada. El permiso individual contiene los argumentos de la acción. La estimación divide por cuatro el número de bytes del esquema registrado.
 
 Con el servidor de prueba por entrada y salida estándar, la solicitud rechazada no produjo uso, la autorizada devolvió el saludo y una escritura de prueba fuera del proyecto fue denegada en Windows. Esto no acredita la protección de cualquier servidor. En WSL sin Bubblewrap pasaron las pruebas del núcleo y de la API sin aislamiento. La suite del motor falló en la selección de adaptador y la detección del auxiliar. No se han comprobado filtros elevados.
+
+## Verificación posterior y límites para publicar
+
+La compilación 5238e25 pasó en Linux en GitHub Actions (50108738121). En Windows la prueba del modelo y la interfaz fallaron al pedir 42 a Python. La revisión lean.12 da a cada comando un escritorio privado y conserva la restricción de escritura. Así recuperamos R en las dos copias de prueba, sin añadir el SID de sesión. Python sigue sin arrancar y Git no puede abrir /dev/null. Conservar estas pruebas como requisito para publicar. No instalar ni anunciar filtros de red sin una prueba elevada con varios proyectos.
+
+La prueba con --analysis esperó 60 segundos, procesó cuatro encargos de dos sesiones y registró una propuesta pendiente con 224 tokens simulados. El servidor simulado se ejecutó en 127.0.0.1. Falta probar llama-server con pesos reales. La papelera de habilidades conserva la versión archivada en data/habilidades/papelera.

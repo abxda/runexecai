@@ -12,6 +12,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,7 +48,11 @@ func dot(a, b Vector) float64 {
 }
 func (h httpEmbedder) Embed(ctx context.Context, text string) (Vector, error) {
 	raw, _ := json.Marshal(map[string]string{"input": "task: clustering | query: " + text, "model": h.model})
-	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(h.base, "/")+"/embeddings", bytes.NewReader(raw))
+	base := strings.TrimRight(h.base, "/")
+	if u, err := url.Parse(base); err == nil && u.Path == "" {
+		base += "/v1"
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", base+"/embeddings", bytes.NewReader(raw))
 	if err != nil {
 		return Vector{}, err
 	}
