@@ -17,7 +17,7 @@ jobs:
           path: source
           persist-credentials: false
       - run: python scripts/python_probe.py source
-      - run: .\PCbuild\build.bat -p x64 -E -q
+      - run: .\PCbuild\build.bat -p x64 -e -q --no-tkinter --no-ssl --no-ctypes
         working-directory: source
       - run: .\PCbuild\amd64\python.exe -I -c "import os; assert len(os.urandom(32)) == 32"
         working-directory: source
