@@ -27,3 +27,7 @@ La sonda acredita una capacidad del equipo. No permite afirmar el nivel efectivo
 ## Integración pendiente
 
 No publicar. Primero resolver el arranque de las herramientas, la señal de ejecución y los paquetes pendientes. Subir únicamente trabajo/windows-lean9 al remoto abxda/zero antes de subir trabajo/aislamiento-040 a abxda/runexecai para que el CI encuentre engine.ref. Si cambia el motor, volver a fijar su hash y versión y repetir las pruebas. Antes de cualquier publicación debe pasar el CI de ambos sistemas. La publicación oficial requerirá autorización aparte.
+
+## Extensión de ACP autorizada
+
+Se confirmó en sesiones de prueba de Windows que un comando rechazado queda sin marca, uno aislado registra archivos y una salida aprobada registra fuera. El resultado de la sonda limita el nivel de red mostrado. Los procesos largos pueden seguir después de que termine la llamada. Falta señal del proceso interior en Linux. Las pruebas de ACP, ejecución y aislamiento pasaron en Windows. El problema de inicio de Python sigue presente.

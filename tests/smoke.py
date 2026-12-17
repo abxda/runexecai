@@ -233,6 +233,7 @@ def main_test():
         check("pasa a automático", level.get("ok") and app.state()["level"] == "auto", level)
         state, encargo, asked = app.run("PRUEBA-FUERA: intenta escribir fuera.", decide=lambda p: "rechazar")
         check("aun en automático pregunta si el comando sale del proyecto", len(asked) >= 1 and asked[0].get("outside"), asked)
+        check("un comando rechazado no se registra como ejecutado", not any(s.get("ejecucion") for s in encargo["steps"]))
         check("al rechazarlo no se escribe nada fuera", not os.path.exists(os.path.join(WORK, "fuera-rx.txt")))
 
         state, encargo, asked = app.run("PRUEBA-ESCRIBE-FUERA: intenta crear un archivo fuera.", decide=lambda p: "una")
@@ -245,6 +246,7 @@ def main_test():
             check("el aislamiento detiene una escritura fuera que el texto del comando no delata", not os.path.exists(hidden), encargo["result"])
             state, encargo, asked = app.run("PRUEBA-ESCALAR: pide salir del aislamiento.")
             check("aun en automático pregunta si el comando pide salir del aislamiento", len(asked) == 1 and asked[0].get("escalation") == "fuera", asked)
+            check("el historial guarda la salida real del aislamiento", any(s.get("ejecucion") == "fuera" for s in encargo["steps"]))
             check("y al aprobarlo, corre", "escalado-rx" in encargo["result"], encargo["result"])
         else:
             print("info  sin aislamiento, ese comando %s fuera del proyecto (límite conocido, lo cubre el aislamiento donde funciona)" % ("SÍ escribió" if os.path.exists(hidden) else "no escribió"))

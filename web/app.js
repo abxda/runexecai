@@ -180,7 +180,7 @@ function skeleton(view) {
 <aside class="left col" aria-label="Mapa de archivos"><div id="lh"></div><div id="tree" class="scroll grow"></div><div id="fsel"></div></aside>
 <main class="center col"><div id="loghead"></div><div id="log" class="scroll grow" data-stick style="padding:0 24px 0 12px"></div><div id="queue"></div>
 <div class="composer"><div class="card">
-<textarea id="composer" aria-label="Nuevo encargo" rows="1"></textarea>
+<div class="available muted" id="available"></div><textarea id="composer" aria-label="Nuevo encargo" rows="1"></textarea>
 <div class="row"><span class="grow small muted">Enter para enviar · Mayús + Enter para otra línea</span>
 <button class="btn btn-p" data-a="send"><span id="send-label"></span>${I.arrow}</button></div></div></div></main>
 <aside class="right col" aria-label="Entregables"><div id="ent" class="scroll grow col"></div><div id="rules"></div></aside>`;
@@ -207,13 +207,56 @@ function modelChip() {
   return `<span class="chip amber" title="El modelo está en un servidor fuera de tu red: lo que encargues y lo que el agente lea viaja hasta allí.">${I.globe}Servidor externo · ${esc(set.modelName)}</span>${web}`;
 }
 
-function isolationChip() {
-  const iso = S.isolation;
-  if (!S.engineOK) return '';
-  if (iso.checking) return `<span class="chip" title="RunExecAi está comprobando si el aislamiento de comandos funciona en este equipo.">${spinner(12)}Comprobando aislamiento</span>`;
-  if (iso.active) return `<button class="chip green" data-a="view" data-view="permisos" title="${esc(iso.detail)}">${I.shield}Aislamiento · ${iso.level === 'archivos-red' ? 'Archivos y red' : 'Solo archivos (red sin bloquear)'}</button>`;
-  const why = iso.mode === 'off' ? 'Lo apagaste en Ajustes.' : 'No funciona en este equipo.';
-  return `<button class="chip amber" data-a="view" data-view="permisos" style="cursor:pointer" title="Sin aislamiento del sistema. ${why} Un comando que apruebes corre con tu cuenta.">${I.shield}Sin aislamiento</button>`;
+function levelText() {
+  const i = S.isolation;
+  if (i.checking) return 'Comprobando';
+  if (!S.engineOK || !i.available) return 'No disponible';
+  if (!i.active) return 'Sin aislamiento';
+  return i.level === 'archivos-red' ? 'Archivos y red' : 'Solo archivos (red sin bloquear)';
+}
+
+function liveStep() {
+  return S.running && S.session?.encargos.find(e => e.n === S.agent.encargo)?.steps.find(st => st.state === 'curso' && (st.ejecucion || st.habilidad || st.conexion));
+}
+
+function activity(st) {
+  if (st?.habilidad) return 'Consultando: ' + st.habilidad;
+  if (st?.conexion) return 'Usando: ' + st.conexion;
+  if (st?.ejecucion) return st.ejecucion === 'fuera' ? 'Comando fuera del aislamiento' : 'Comando aislado';
+  return '';
+}
+
+function statusStrip() {
+  const st = liveStep();
+  const item = (icon, name, value, live, action, warn) =>
+    `<button class="status-item ${live ? 'using' : ''} ${warn ? 'caution' : ''}" data-a="${action}" aria-label="${esc(name + ': ' + (live || value))}">${icon}<span>${live ? esc(live) : `<b>${name}</b> · ${esc(value)}`}</span></button>`;
+  return `<div class="status-strip" aria-live="polite">
+    ${item(I.shield, 'Aislamiento', levelText(), st?.ejecucion && activity(st), 'isopanel', st?.ejecucion === 'fuera' || !S.isolation.active)}
+    ${item(I.book, 'Habilidades', 'Ninguna', st?.habilidad && activity(st), 'skills')}
+    ${item(I.globe, 'Conexiones', 'Ninguna', st?.conexion && activity(st), 'connections', st?.deRed)}
+  </div>${ui.isopanel ? `<div class="iso-panel">${isolationCard()}</div>` : ''}`;
+}
+
+function isolationControls() {
+  const i = S.isolation;
+  const choice = (value, label, reason) => `<button class="btn btn-s" data-a="isochange" data-value="${value}" ${S.running || i.checking || reason ? 'disabled' : ''} aria-pressed="${i.mode === value && !reason}">${i.mode === value && !reason ? '✓ ' : ''}${label}${reason ? ' · ' + reason : ''}</button>`;
+  return `<div class="row iso-options">${choice('auto', 'Archivos y red', i.level === 'archivos-red' ? '' : 'falta comprobar el bloqueo de red')}
+    ${choice('auto', 'Solo archivos', i.level === 'archivos' ? '' : i.available ? 'el motor protege también la red' : 'falta comprobar la escritura')}
+    ${choice('off', 'Sin aislamiento', '')}</div><p class="small muted">${S.running ? 'Podrás cambiarlo cuando termine el encargo.' : 'Al cambiarlo se reiniciará el motor para el siguiente encargo.'}</p>`;
+}
+
+function usageSummary(e) {
+  const commands = e.steps.filter(st => st.ejecucion);
+  const outside = commands.filter(st => st.ejecucion === 'fuera').length;
+  const skills = e.steps.filter(st => st.habilidad);
+  const connections = e.steps.filter(st => st.conexion);
+  const part = (key, text) => `<button class="btn btn-q btn-s" data-a="filterSteps" data-n="${e.n}" data-kind="${key}" aria-pressed="${ui.filter?.n === e.n && ui.filter.kind === key}">${text}</button>`;
+  const items = [
+    skills.length && part('habilidad', plural(skills.length,'habilidad consultada','habilidades consultadas')),
+    connections.length && part('conexion', plural(connections.length,'uso de conexión','usos de conexión') + ' (' + connections.filter(st => st.deRed).length + ' de red)'),
+    commands.length && part('ejecucion', plural(commands.length,'comando','comandos') + (outside ? ' · ' + outside + ' fuera del aislamiento' : commands.length === 1 ? ' aislado' : ', todos aislados'))
+  ].filter(Boolean);
+  return items.length ? `<div class="usage small">En este encargo ${items.join(' · ')}</div>` : '';
 }
 
 function isolationCard() {
@@ -223,7 +266,7 @@ function isolationCard() {
   else if (iso.active) body = `<p class="soft">${I.shield} La prueba pudo escribir dentro de su carpeta y recibió una denegación fuera. ${esc(iso.detail)} Si el agente pide salir del aislamiento, tendrás que aprobarlo aparte.</p>${iso.backend === 'windows-restricted-token' ? '<p>En las pruebas de Windows, Python, R y Git no pudieron arrancar con este nivel de protección.</p>' : ''}`;
   else if (iso.mode === 'off') body = `<div class="row"><span class="chip amber">${I.shield}Apagado por ti</span><span class="soft">${iso.available ? 'En este equipo funciona; puedes volver a encenderlo en Ajustes.' : 'Además, la comprobación dice que en este equipo no funciona.'}</span></div><p class="soft">Un comando que apruebes corre con tu cuenta y puede alcanzar lo mismo que tú.</p>`;
   else body = `<div class="row"><span class="chip amber">${I.shield}No disponible en este equipo</span></div><p class="soft">${esc(iso.detail || 'La comprobación no pasó.')}</p><p class="soft">Mientras tanto la protección es la que ves en pantalla: cada comando te pide permiso, las herramientas de archivos del agente no escriben fuera del proyecto, y si un comando nombra una ruta de fuera RunExecAi pregunta siempre. Un comando que apruebes corre con tu cuenta.</p>`;
-  return `<div class="card sec"><div class="row"><h2>Aislamiento de comandos</h2><span class="small muted">La barrera del sistema operativo, además de tus permisos</span><span class="grow"></span><button class="btn btn-s" data-a="isocheck" ${iso.checking ? 'disabled' : ''}>Comprobar de nuevo</button></div>${body}</div>`;
+  return `<div class="card sec"><div class="row"><h2>Aislamiento de comandos</h2><span class="small muted">La barrera del sistema operativo, además de tus permisos</span><span class="grow"></span><button class="btn btn-s" data-a="isocheck" ${iso.checking || S.running ? 'disabled' : ''}>Comprobar de nuevo</button></div>${body}${isolationControls()}</div>`;
 }
 
 function agentHead() {
@@ -248,7 +291,7 @@ function agentHead() {
   else if (a.kind === 'listo') sub = s.encargos.length ? 'Sin encargos en curso' : 'Escribe abajo tu primer encargo';
   else sub = a.detail || '';
   if (S.queue.length && running) sub += ` · ${plural(S.queue.length, 'encargo', 'encargos')} en cola`;
-  return `<div class="row" style="gap:12px"><div class="col grow" style="gap:3px"><div class="row">${`<span style="display:inline-flex;width:16px;justify-content:center">${mark}</span>`}<span style="font-weight:600;font-size:14px;color:${color}">${esc(title)}</span>${timer}</div>
+  return `<div class="row" style="gap:12px"><div class="col grow" style="gap:3px"><div class="row">${`<span style="display:inline-flex;width:16px;justify-content:center">${mark}</span>`}<span style="font-weight:600;font-size:14px;color:${color}">Ahora · <span aria-live="polite">${esc(activity(liveStep()) || title)}</span></span>${timer}</div>
 <div style="padding-left:24px" class="col">${detail}<div class="small muted ell">${sub.includes('<span') ? sub : esc(sub)}</div></div></div>
 <button class="btn" style="flex:none;height:36px" data-a="stop" ${running ? '' : 'disabled'}>${I.stop}Detener <span class="kbd">Esc</span></button></div>`;
 }
@@ -280,7 +323,7 @@ function renderTop() {
   let html = `<header class="bar-top"><button class="brand" data-a="home" title="Ir a los proyectos"><img src="img/${$('#app').classList.contains('oscuro') ? 'logo-claro' : 'logo'}.svg" alt=""><span>Run<b>Exec</b><i>Ai</i></span></button>`;
   if (p) html += `<span class="vsep"></span><button class="row grow project-switch" data-a="home" title="Cambiar de proyecto · ${esc(p.root)}">${I.folder}<strong class="ell">${esc(p.name)}</strong>${I.down}</button>`;
   else html += '<span class="grow"></span>';
-  html += `${modelChip()}${S.modelReady && p ? isolationChip() : ''}<nav class="views" aria-label="Vistas">${nav}</nav></header>`;
+  html += `${modelChip()}<nav class="views" aria-label="Vistas">${nav}</nav></header>${statusStrip()}`;
   if (S.os === 'windows' && !S.inventory.runtimeDir && !ui.skipPack && (view === 'inicio' || view === 'setup')) {
     html += `<section class="pack"><img src="img/mochila.svg" alt="" width="54" height="54"><div class="grow"><strong>¿Tienes la mochila portable de desarrollo?</strong><p>Usa Python, R, Go, Git y C en este equipo sin instalarlos en Windows. También puedes hacerlo después en Ajustes.</p></div>
 <button class="btn btn-q" data-a="skipPack">Ahora no</button><button class="btn btn-p" data-a="choose" data-purpose="zip">Elegir ZIP…</button></section>`;
@@ -319,12 +362,15 @@ function stepLine(e, st) {
   if (st.kind === 'leer') text = `${live ? 'Leyendo' : 'Leyó'} ${path || esc(st.title)}`;
   else if (st.kind === 'escribir') text = `${wait ? 'Quiere crear' : live ? 'Creando' : 'Creó'} ${path}`;
   else if (st.kind === 'cambiar') text = `${wait ? 'Quiere cambiar' : live ? 'Cambiando' : 'Cambió'} ${path}`;
-  else if (st.kind === 'ejecutar') text = `${wait ? 'Quiere ejecutar' : live ? 'Ejecutando' : 'Ejecutó'} ${cmd}`;
+  else if (st.kind === 'ejecutar') {
+    const label = st.ejecucion ? (live ? 'Ejecutando un comando' : 'Ejecutó un comando') : wait ? 'Quiere ejecutar un comando' : st.state === 'rechazado' ? 'Comando rechazado' : live ? 'Preparando un comando' : 'Comando sin inicio confirmado';
+    text = label + (st.ejecucion ? ` <span class="${st.ejecucion === 'fuera' ? 'caution' : 'soft'}">· ${st.ejecucion === 'fuera' ? 'fuera del aislamiento' : 'aislado · ' + (st.ejecucion === 'archivos-red' ? 'archivos y red' : 'solo archivos')}</span>` : '');
+  }
   else if (st.kind === 'web') text = `${wait ? 'Quiere buscar en internet' : live ? 'Buscando en internet' : 'Buscó en internet'}: «${esc(st.cmd)}»`;
   else if (st.kind === 'permiso') text = 'Pidió más acceso';
   const hows = { 'una vez': 'lo permitiste una vez', 'sesión': 'lo permitiste para esta sesión', 'sin preguntar': 'sin preguntar, por tu nivel de autonomía', regla: 'permitido por tu regla de esta sesión', rechazado: 'lo rechazaste' };
   let note = st.how && st.state !== 'espera' ? ` <span class="muted">· ${hows[st.how] || esc(st.how)}</span>` : '';
-  if (st.escalated === 'fuera') note += ' <span style="color:var(--amber)">· fuera del aislamiento</span>';
+  if (!st.ejecucion && st.escalated === 'fuera') note += ' <span style="color:var(--amber)">· pidió salir del aislamiento</span>';
   else if (st.escalated === 'mas') note += ' <span style="color:var(--amber)">· con más acceso</span>';
   if (st.state === 'fallo') note += ' <span style="color:var(--red)">· no salió bien</span>';
   let mk = `<span style="color:var(--green);display:inline-flex">${I.check}</span>`;
@@ -333,11 +379,11 @@ function stepLine(e, st) {
   else if (st.state === 'fallo') mk = `<span style="color:var(--red);display:inline-flex">${I.x}</span>`;
   else if (st.state === 'rechazado') mk = `<span style="color:var(--ink-3);display:inline-flex">${I.x}</span>`;
   const key = `${e.n}:${st.id}`;
-  const has = (st.output || st.preview || (st.cmd && st.cmd.includes('\n'))) && !wait;
+  const has = (st.output || st.preview || st.cmd) && !wait;
   const open = ui.openStep.has(key);
   let extra = '';
   if (has && open) {
-    if (st.cmd && st.cmd.includes('\n')) extra += `<div class="pre mono">${esc(st.cmd)}</div>`;
+    if (st.cmd) extra += `<div class="pre mono">${esc(st.cmd)}</div>`;
     if (st.preview) extra += `<div class="pre mono">${esc(st.preview)}</div>`;
     if (st.output) extra += `<div class="pre mono">${esc(st.output)}</div>`;
   }
@@ -399,12 +445,12 @@ function encCard(e) {
   const [tone, icon, word, color] = tones[e.state] || tones.detenido;
   const when = active ? `desde ${hhmm(e.started)} · <span data-mins="${esc(e.started)}"></span>` : `${hhmm(e.started)} – ${hhmm(e.ended)}`;
   let body = `<p class="q">«${esc(e.text)}»</p>`;
-  if (open && e.steps.length) body += `<ol class="steps">${e.steps.map((st) => stepLine(e, st)).join('')}</ol>`;
+  if (open && e.steps.length) body += `<ol class="steps">${e.steps.filter(st => ui.filter?.n !== e.n || st[ui.filter.kind]).map((st) => stepLine(e, st)).join('')}</ol>`;
   if (e.state === 'espera' && S.pending && S.pending.encargo === e.n) body += askPanel(S.pending);
   if (active && e.live) body += `<p class="res">${rich(e.live)}<span class="pulse">▍</span></p>`;
   if (!active && e.result) body += `<p class="res">${rich(e.result)}</p>`;
   if (e.error) body += `<p style="color:var(--red)">${esc(e.error)}</p>`;
-  if (!active) body += chips(e);
+  if (!active) body += chips(e) + usageSummary(e);
   const canUndo = !active && e.state !== 'deshecho' && e.checkpoint && !S.running;
   return `<div class="tl"><div class="time">${hhmm(e.started)}</div><div class="rail"><span class="badge ${tone}">${icon}</span><span class="line"></span></div><div class="body"><article class="card enc ${e.state}">
 <div class="row" style="gap:10px"><span class="lbl" style="color:${color}">Encargo ${e.n} · ${word}</span><span class="small muted">${when}</span><span class="grow"></span><span class="small soft">${num(e.tokens)} tokens${active ? ' hasta ahora' : ''}</span>
@@ -434,6 +480,7 @@ ${s.carriedSummary ? `<div class="card sec"><div class="lbl">El agente parte de 
   patch($('#log'), log);
   patch($('#queue'), S.queue.length ? `<div style="padding:6px 24px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="lbl">En cola</span>${S.queue.map((q, i) => `<span class="chip" title="${esc(q)}"><span class="ell" style="max-width:320px">${esc(q)}</span><button class="btn-q" style="border:0;background:none;cursor:pointer;display:inline-flex;padding:0" data-a="unqueue" data-i="${i}" aria-label="Quitar de la cola">${I.x}</button></span>`).join('')}</div>` : '');
   const box = $('#composer');
+  $('#available').textContent = `Disponible para este encargo · ${levelText()} · Sin habilidades · Sin conexiones`;
   box.placeholder = S.running ? 'El siguiente encargo empezará cuando termine el actual…' : 'Describe lo que necesitas con tus palabras…';
   $('#send-label').textContent = S.running ? 'Añadir a la cola' : 'Enviar encargo';
   if (S.pending && ui.lastPending !== S.pending.id) {
@@ -837,7 +884,21 @@ const actions = {
   },
   confirmauto() { const until = ui.modal.until; ui.modal = null; act('autonomy', { level: 'auto', until }); },
   decide(el) { if (S.pending) act('permission', { id: S.pending.id, decision: el.dataset.d }); },
-  enc(el) { const n = Number(el.dataset.n); ui.openEnc.has(n) ? ui.openEnc.delete(n) : ui.openEnc.add(n); render(); },
+  filterSteps(el) {
+    const n = Number(el.dataset.n), kind = el.dataset.kind;
+    ui.filter = ui.filter?.n === n && ui.filter.kind === kind ? null : {n, kind};
+    ui.openEnc.add(n); render();
+  },
+  isopanel() { ui.isopanel = !ui.isopanel; render(); },
+  isochange(el) {
+    const isolation = el.dataset.value;
+    if (isolation === S.isolation.mode || S.running || S.isolation.checking) return;
+    if (isolation === 'off' && !window.confirm('Los comandos aprobados podrán modificar archivos fuera del proyecto con los permisos de tu cuenta. ¿Quieres quitar el aislamiento?')) return;
+    act('settings', {isolation});
+  },
+  skills() { toast('No hay habilidades disponibles.'); },
+  connections() { toast('No hay conexiones encendidas.'); },
+  enc(el) { ui.filter = null; const n = Number(el.dataset.n); ui.openEnc.has(n) ? ui.openEnc.delete(n) : ui.openEnc.add(n); render(); },
   step(el) { const k = el.dataset.key; ui.openStep.has(k) ? ui.openStep.delete(k) : ui.openStep.add(k); render(); },
   unqueue(el) { act('queue/remove', { index: el.dataset.i }); },
   dir(el) { const p = el.dataset.path; ui.closed.has(p) ? ui.closed.delete(p) : ui.closed.add(p); render(); },
@@ -857,7 +918,7 @@ const actions = {
   async resume(el) { if (await act('session/resume', { id: el.dataset.id }, 'Sesión retomada: el agente parte de su resumen.')) { ui.view = 'bitacora'; render(); } },
   async newsession() { if (await act('session/new', {}, 'Sesión guardada en Memoria. Empiezas una nueva.')) { ui.view = 'bitacora'; ui.mem.list = null; render(); } },
   compact() { toast('Resumiendo la conversación… puede tardar un momento.'); act('session/compact', {}, 'Conversación resumida: la memoria de trabajo quedó libre.'); },
-  set(el) { let value = el.dataset.value; if (value === 'true') value = true; if (value === 'false') value = false; act('settings', { [el.dataset.field]: value }); },
+  set(el) { if (el.dataset.field === 'isolation') return actions.isochange(el); let value = el.dataset.value; if (value === 'true') value = true; if (value === 'false') value = false; act('settings', { [el.dataset.field]: value }); },
   async testmodel() {
     const f = form();
     ui.testing = true; render();

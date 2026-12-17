@@ -225,6 +225,10 @@ func (a *App) UpdateSettings(patch SettingsPatch) error {
 	if patch.RuntimeDir != nil && a.busy != "" {
 		return errors.New("espera a que termine: " + a.busy)
 	}
+	isolationChanged := patch.Isolation != nil && IsolationMode(*patch.Isolation) != IsolationMode(a.store.Get().Isolation)
+	if isolationChanged && (a.running || a.isolation.Checking) {
+		return errors.New("espera a que termine la actividad antes de cambiar el aislamiento")
+	}
 	engineChanged, runtimeChanged := false, false
 	err := a.store.Update(func(s *Settings) {
 		if patch.ModelURL != nil && *patch.ModelURL != s.ModelURL {
@@ -270,6 +274,14 @@ func (a *App) UpdateSettings(patch SettingsPatch) error {
 	})
 	if err != nil {
 		return err
+	}
+	if isolationChanged && a.session != nil {
+		answer := "Usar el nivel comprobado"
+		if IsolationMode(*patch.Isolation) == "off" {
+			answer = "Sin aislamiento"
+		}
+		a.session.Decisions = append(a.session.Decisions, Decision{Time: time.Now(), Kind: "nivel", What: "Cambiar el aislamiento", Answer: answer})
+		a.saveLocked()
 	}
 	if runtimeChanged {
 		a.inv = DetectInventory(a.AppDir, a.store.Get().RuntimeDir)
@@ -800,10 +812,10 @@ func (a *App) preambleLocked() string {
 	if a.web {
 		b.WriteString("- En esta sesión puedes buscar en internet con las herramientas mcp_exa_. Cada búsqueda la aprueba la persona: no pongas en la consulta datos de sus archivos.\n")
 	} else {
-		b.WriteString("- No hay acceso a internet.\n")
+		b.WriteString("- La búsqueda de internet está apagada. No uses la red.\n")
 	}
 	if a.engineIsolated {
-		b.WriteString("- Tus comandos corren aislados: no pueden escribir fuera de la carpeta del proyecto ni usar la red. Si uno falla por eso, no pidas salir del aislamiento salvo que el encargo lo exija de forma expresa.\n")
+		b.WriteString("- Limita las escrituras al proyecto. No des por hecho que la red está bloqueada. Si uno falla por eso, no pidas salir del aislamiento salvo que el encargo lo exija de forma expresa.\n")
 	}
 	b.WriteString("- No toques la carpeta " + metaDir + ": es de RunExecAi.\n")
 	b.WriteString("- La persona no programa. Haz tú el trabajo completo: no le pidas editar archivos ni correr comandos.\n")
@@ -1244,7 +1256,7 @@ func (a *App) Notify(method string, params json.RawMessage) {
 			step := a.stepLocked(e, t)
 			switch step.Kind {
 			case "ejecutar":
-				a.setAgentLocked("ejecutando", step.Cmd)
+				a.setAgentLocked("preparando", "")
 			case "escribir", "cambiar":
 				a.setAgentLocked("escribiendo", step.Path)
 			case "leer":
@@ -1262,6 +1274,29 @@ func (a *App) Notify(method string, params json.RawMessage) {
 			for _, step := range e.Steps {
 				if step.ID != t.ToolCallID {
 					continue
+				}
+				if step.Ended != nil {
+					continue
+				}
+				if step.Kind == "ejecutar" && step.Tool == "exec_command" && step.State == "curso" && t.tool() == "exec_command" {
+					var level string
+					_ = json.Unmarshal(t.Meta["github.com/Twigpine/zero/execution"], &level)
+					switch level {
+					case "outside":
+						step.Execution = "fuera"
+					case "files":
+						step.Execution = "archivos"
+					case "files-network":
+						step.Execution = "archivos"
+						if a.isolation.Level == "archivos-red" {
+							step.Execution = "archivos-red"
+						}
+					}
+					if t.Status == "in_progress" && step.Execution != "" {
+						a.setAgentLocked("ejecutando", "")
+						a.changedLocked()
+						return
+					}
 				}
 				now := time.Now()
 				texts := []string{}
@@ -1287,7 +1322,7 @@ func (a *App) Notify(method string, params json.RawMessage) {
 				if step.Kind != "leer" {
 					step.Output = clip(output, 6000)
 				}
-				if step.Kind == "ejecutar" && step.State == "hecho" {
+				if step.Execution != "" {
 					e.Commands++
 				}
 				if step.Kind == "leer" && step.Path != "" && step.State == "hecho" {
@@ -1461,7 +1496,7 @@ func (a *App) Request(ctx context.Context, method string, params json.RawMessage
 	}
 	switch step.Kind {
 	case "ejecutar":
-		a.setAgentLocked("ejecutando", step.Cmd)
+		a.setAgentLocked("preparando", "")
 	case "web":
 		a.setAgentLocked("buscando", step.Cmd)
 	case "escribir", "cambiar":

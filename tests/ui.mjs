@@ -50,6 +50,9 @@ await step('crear un proyecto con el selector de carpetas', async () => {
   await b.type('#dirname', 'Proyecto de prueba'); await shot('03-selector'); await b.click('[data-a=pickdir]');
   await b.until(`!!document.querySelector('#composer')`, 10000);
 });
+await step('la franja en reposo distingue disponibilidad de uso', async () => {
+  await b.until(`document.querySelectorAll('.status-item').length === 3 && !document.querySelector('.status-item.using') && !!document.querySelector('#available')`, 6000);
+});
 await step('el ejemplo se puede editar y el borrador sobrevive al cambio de vista', async () => {
   await shot('03-proyecto');
   await b.click('[data-a=idea]');
@@ -61,7 +64,8 @@ await step('el ejemplo se puede editar y el borrador sobrevive al cambio de vist
 });
 await step('un encargo se detiene a pedir permiso', async () => {
   await b.type('#composer', 'PRUEBA-ARCHIVO: crea el archivo y ejecuta el comando.'); await b.key('#composer', 'Enter');
-  await b.until(`!!document.querySelector('.ask')`, 60000); await sleep(400); await shot('04-espera-tu-decision');
+  await b.until(`!!document.querySelector('.ask')`, 60000); if (await b.js(`!!document.querySelector('.status-item.using')`)) throw new Error('una solicitud no es una ejecución');
+  await sleep(400); await shot('04-espera-tu-decision');
 });
 await step('desde Ajustes puedo volver a revisar la solicitud pendiente', async () => {
   await b.click('nav [data-view=ajustes]');
