@@ -37,3 +37,9 @@ Se confirmó en sesiones de prueba de Windows que un comando rechazado queda sin
 La ruta ACP de internal/cli/acp.go construye newCoreRegistryScoped sin activar los complementos. CoreToolsScoped registra NewSkillTool, que usa skills.Load sobre el directorio explícito. La mezcla con .agents y complementos está en plugins.mergeSkills, fuera de esta ruta. El motor recibe un directorio temporal con copias de los documentos aprobados. El texto se vuelve a validar al preparar la selección. Los cambios externos no se aceptan automáticamente.
 
 Medición de tests/smoke.py --features con el simulador, que divide los bytes del cuerpo entre cuatro. En proyectos nuevos con el mismo encargo, 0, 3 y 20 activas dieron 2914, 3129 y 3129 unidades de entrada. Se seleccionan como máximo tres por coincidencia de palabras y después por nombre. Las cifras incluyen el esquema de la herramienta. No son medidas del tokenizador de un modelo real.
+
+## Análisis opcional
+
+La ficha de [google/embeddinggemma-2](https://huggingface.co/google/embeddinggemma-2) indica Apache 2.0, salida de 768 dimensiones y reducción a 256. Se usa el prefijo de agrupación `task: clustering | query: `. El [GGUF Q8_0 de ggml-org](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/blob/main/embeddinggemma-2-Q8_0.gguf) se coloca en embed/embeddinggemma-2-Q8_0.gguf junto a llama-server de llama.cpp, sin proyector multimedia. No se distribuye ni se descarga automáticamente. Falta probar esa combinación con los binarios reales.
+
+El modo de red usa el servidor ya configurado para el modelo. Cambiar de servidor apaga el análisis. Las dos opciones envían ejemplos limpios para redactar propuestas. Los patrones de limpieza reducen datos privados pero no pueden garantizar anonimato. El índice comparte el espacio de vectores entre modos y presupone el mismo modelo. No hay reproducción ni intercambio. La marca verificada permanece en falso.

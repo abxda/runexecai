@@ -25,6 +25,8 @@ const (
 // Settings is what RunExecAi remembers between runs. It lives next to the
 // executable (data/runexecai.json), so the whole folder is portable.
 type Settings struct {
+	SkillMode       string          `json:"habilidadesAutomaticas,omitempty"`
+	SkillThreshold  float64         `json:"umbral,omitempty"`
 	ModelURL        string          `json:"modelURL"`
 	ModelName       string          `json:"modelName"`
 	APIKey          string          `json:"apiKey,omitempty"`

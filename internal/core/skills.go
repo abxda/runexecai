@@ -169,6 +169,10 @@ func (a *App) ChangeSkill(in SkillAction) error {
 			s.Failures = 0
 		case "pausar":
 			s.State = "Pausadas"
+		case "despues":
+			s.State = "Pausadas"
+		case "descartar":
+			s.State = "Archivadas"
 		case "archivar":
 			s.State = "Archivadas"
 		default:
@@ -234,4 +238,32 @@ func (a *App) stageSkillsLocked() error {
 		}
 	}
 	return nil
+}
+
+// Count distinct requests, including reversals, in their original order.
+func (a *App) reviewSkillsLocked() {
+	if a.session == nil {
+		return
+	}
+	counters := map[string]int{}
+	for _, e := range a.session.Encargos {
+		seen := map[string]bool{}
+		for _, st := range e.Steps {
+			if st.Skill == "" || st.State != "hecho" || seen[st.Skill] {
+				continue
+			}
+			seen[st.Skill] = true
+			if e.State == "deshecho" || e.State == "error" {
+				counters[st.Skill]++
+			} else {
+				counters[st.Skill] = 0
+			}
+		}
+	}
+	for name, n := range counters {
+		if s, ok := a.skills[name]; ok && s.Failures != n {
+			s.Failures = n
+			_ = a.saveSkillLocked(s)
+		}
+	}
 }

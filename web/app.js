@@ -232,7 +232,7 @@ function statusStrip() {
     `<button class="status-item ${live ? 'using' : ''} ${warn ? 'caution' : ''}" data-a="${action}" aria-label="${esc(name + ': ' + (live || value))}">${icon}<span>${live ? esc(live) : `<b>${name}</b> · ${esc(value)}`}</span></button>`;
   return `<div class="status-strip" aria-live="polite">
     ${item(I.shield, 'Aislamiento', levelText(), st?.ejecucion && activity(st), 'isopanel', st?.ejecucion === 'fuera' || !S.isolation.active)}
-    ${item(I.book, 'Habilidades', activeSkills().length ? plural(activeSkills().length, 'disponible', 'disponibles') : 'Ninguna', st?.habilidad && activity(st), 'skills')}
+    ${item(I.book, 'Habilidades', activeSkills().length ? plural(activeSkills().length, 'disponible', 'disponibles') : 'Ninguna', S.analisis.activo ? 'Analizando tus encargos' + (S.analisis.local ? ' · servidor local iniciado' : '') : st?.habilidad && activity(st), 'skills')}${S.analisis.activo ? '<button class="btn btn-s" data-a="analysis" data-mode="">Pausar</button>' : ''}
     ${item(I.globe, 'Conexiones', 'Ninguna', st?.conexion && activity(st), 'connections', st?.deRed)}
   </div>${ui.isopanel ? `<div class="iso-panel">${isolationCard()}</div>` : ''}`;
 }
@@ -627,7 +627,7 @@ function drawGasto() {
   const max = Math.max(1, m.size || Math.max(...s.encargos.map((e) => e.contextEnd), 1));
   const fill = s.encargos.filter((e) => e.contextEnd).map((e) => `<div class="row small" style="gap:8px"><span class="muted" style="width:70px;flex:none">Encargo ${e.n}</span><div class="bar grow"><span class="fill" style="width:${Math.min(100, (e.contextEnd * 100) / max)}%"></span></div><span class="soft" style="width:74px;text-align:right;flex:none">${num(e.contextEnd)}</span></div>`).join('');
   const rows = s.encargos.map((e) => `<tr><td class="muted">${e.n}</td><td><strong>${esc(firstLine(e.text))}</strong><div class="small muted">${hhmm(e.started)} · ${plural(e.steps.length, 'paso', 'pasos')} · ${plural(e.requests, 'consulta al modelo', 'consultas al modelo')}</div></td><td class="num">${num(e.tokens)}</td><td class="num soft">${e.contextEnd ? `${num(e.contextEnd)}${m.size ? ` (${Math.round((e.contextEnd * 100) / m.size)} %)` : ''}` : '—'}</td></tr>`).join('');
-  patch($('#pg'), `<div><h1>Gasto</h1><p class="small muted">Sesión del ${dia(s.started)} · desde ${hhmm(s.started)} · ${plural(s.encargos.length, 'encargo', 'encargos')}</p></div>${alert}
+  patch($('#pg'), `<div><h1>Gasto</h1><p>Habilidades · ${num(S.analisis.tokens)} tokens de propuestas en este equipo</p><p class="small muted">Sesión del ${dia(s.started)} · desde ${hhmm(s.started)} · ${plural(s.encargos.length, 'encargo', 'encargos')}</p></div>${alert}
 <div class="grid2"><div class="card sec"><div class="row" style="justify-content:space-between;align-items:baseline"><span class="lbl">Memoria de trabajo</span><strong style="font-size:22px">${m.size ? m.pct + ' %' : '—'}</strong></div>${memoryBar(m, 10)}<div><strong>${num(m.used)}</strong> de ${m.size ? num(m.size) : 'tamaño desconocido'} tokens</div>
 <p class="small muted">Es lo que el modelo tiene presente de esta conversación. Cada mensaje, archivo leído y resultado la llena un poco; resumir la vacía sin perder lo logrado.${m.size ? '' : ' Usa «Probar conexión» en Ajustes para saber cuánta ofrece tu servidor.'}</p>${fill ? `<div class="lbl" style="margin-top:4px">Cómo se llenó, encargo por encargo</div>${fill}` : ''}</div>
 <div class="card sec"><div class="row" style="justify-content:space-between;align-items:baseline"><span class="lbl">Gasto de la sesión</span><strong style="font-size:22px">${num(total)}</strong></div><p class="small muted">Todo lo que el modelo leyó y escribió desde las ${hhmm(s.started)}, en tokens (trozos de texto de unas pocas letras). Crece más rápido que la memoria porque en cada paso vuelve a leer la conversación.</p>
@@ -650,19 +650,20 @@ function drawSkills() {
   const card = s => {
     const jobs = S.session.encargos.filter(e => e.steps.some(st => st.habilidad === s.nombre && st.state === 'hecho'));
     return `<article class="card sec"><div class="row"><strong class="grow">${esc(s.nombre)}</strong><span class="chip">${esc(s.origen)}</span><span class="chip amber">Sin verificar</span></div>
-      <p>${esc(s.descripcion)}</p><div class="small muted">${num(s.usos)} usos · ${esc(s.ultima || 'Sin consultas')} · ≈${Math.ceil(new TextEncoder().encode('- Habilidad disponible mediante skill (' + s.nombre + '): ' + s.descripcion + '. No concede permisos.').length / 4)} tokens de descripción</div>
+      <p>${esc(s.descripcion)}</p>${s.fallos >= 2 && s.estado === 'Activas' ? '<p class="caution">Los dos últimos encargos que la consultaron acabaron con error o se deshicieron. Considera pausarla.</p>' : ''}<div class="small muted">${num(s.usos)} usos · ${esc(s.ultima || 'Sin consultas')} · ≈${Math.ceil(new TextEncoder().encode('- Habilidad disponible mediante skill (' + s.nombre + '): ' + s.descripcion + '. No concede permisos.').length / 4)} tokens de descripción</div>
       ${jobs.map(e => `<button class="btn btn-q btn-s" data-a="usedSkill" data-n="${e.n}">Ver encargo ${e.n}</button>`).join('')}
       <details><summary>Instrucciones y origen</summary><div class="pre">${esc(s.texto)}</div>
       <strong>De dónde salió</strong><p>${esc(s.origen)} ${s.cantidad ? '· Has encargado ' + num(s.cantidad) + ' veces algo parecido.' : ''}</p>
       ${(s.ejemplos || []).map(t => `<p>${esc(t)}</p>`).join('')}
       <strong>Qué cambia si la activas</strong><p>La IA podrá consultar estas instrucciones en cualquier proyecto cuando le sean útiles.</p></details>
       <div class="row iso-options">${s.estado === 'Activas' ? button(s.nombre,'pausar','Pausar') : button(s.nombre,'activar','Activar')}
-      ${button(s.nombre,'abrir','Abrir en este equipo')}${s.estado !== 'Archivadas' ? button(s.nombre,'archivar','Archivar') : ''}</div></article>`;
+      ${s.estado === 'Propuestas' ? button(s.nombre,'despues','Ahora no') + button(s.nombre,'descartar','No volver a proponer') : ''}${button(s.nombre,'abrir','Abrir en este equipo')}${s.estado !== 'Archivadas' ? button(s.nombre,'archivar','Archivar') : ''}</div></article>`;
   };
   patch($('#pg'), `<h1>Habilidades</h1><p>Una habilidad guarda instrucciones para tareas que repites. Nunca concede permisos.</p>
     <p>Se guardan en este equipo, en data/habilidades. ${button('','carpeta','Abrir carpeta')}</p>
     <details class="card sec"><summary>Nueva habilidad</summary><label>Nombre corto<input id="sk-name" placeholder="ordenar-recibos" maxlength="48"></label><label>Para qué sirve<input id="sk-purpose" maxlength="150"></label><label>Instrucciones, hasta 400 palabras<textarea id="sk-body" rows="6"></textarea></label><button class="btn btn-p" data-a="createSkill" ${S.running?'disabled':''}>Guardar en Pausadas</button></details>
-    ${['Activas','Propuestas','Pausadas','Archivadas'].map(state => `<h2>${state}</h2>${library().filter(s => s.estado === state).map(card).join('') || '<p class="small muted">Ninguna</p>'}`).join('')}`);
+    ${['Activas','Propuestas','Pausadas','Archivadas'].map(state => `<h2>${state}</h2>${library().filter(s => s.estado === state).map(card).join('') || '<p class="small muted">Ninguna</p>'}`).join('')}
+    <h2>Actividad</h2>${(S.analisis.actividad || []).map(a => `<p>${dia(a.fecha)} · ${hhmm(a.fecha)} · ${num(a.encargos)} encargos · ${num(a.segundos)} s · ${num(a.tokens)} tokens · ${esc(a.mensaje)}</p>`).join('') || '<p>Sin análisis registrados.</p>'}`);
 }
 
 function drawPermisos() {
@@ -758,6 +759,11 @@ function drawAjustes() {
   else if (u.checked && new Date(u.checked).getFullYear() > 2000) upd += `<div class="small muted">Última consulta: ${hhmm(u.checked)}. ${u.reached ? 'Tienes la más reciente.' : 'No se pudo llegar a GitHub desde esta red.'}</div>`;
   patch($('#pg'), `<div><h1>Ajustes</h1><p class="small muted">Los cambios se guardan solos. Cada uno dice para qué sirve y qué valor conviene.</p></div>
 <div class="card sec"><h2>Modelo</h2>${modelFields(false)}</div>
+<div class="card sec"><h2>Habilidades automáticas</h2>
+<p>Tras un minuto sin encargos se buscan tareas parecidas en los proyectos recientes. Se eliminan rutas conocidas y datos privados reconocibles. La limpieza puede dejar información sensible.</p>
+<p>En este equipo, la comparación necesita el servidor opcional en la carpeta embed. Con Servidor de la red, los extractos se envían al servidor del modelo para compararlos. En ambos modos, para redactar una propuesta se envían de cuatro a seis ejemplos limpios al servidor del modelo. Tú decides si se activa.</p>
+<div class="row iso-options">${[['','Apagado'],['local','En este equipo'],['red','Servidor de la red']].map(([v,label]) => `<button class="btn btn-s" data-a="analysis" data-mode="${v}" aria-pressed="${(set.habilidadesAutomaticas || '') === v}">${label}</button>`).join('')}</div>
+<label>Similitud mínima <input type="number" min="0.5" max="1" step="0.01" data-f="umbral" value="${Number(set.umbral || 0.80)}"></label></div>
 <div class="card sec"><h2>Comportamiento</h2>
 ${row('Autonomía al empezar cada sesión', 'Con qué nivel arranca. Luego lo cambias cuando quieras.', seg('autonomyDefault', [['todo', 'Pregúntame todo'], ['ejecutar', 'Antes de ejecutar']]), 'Pregúntame todo')}
 ${row('Aislamiento de comandos', 'Aplica el nivel comprobado al abrir. Con solo archivos, los comandos pueden usar la red. ' + (S.isolation.checking ? 'Comprobando…' : S.isolation.available ? 'En este equipo funciona.' : 'En este equipo no funciona ahora (el detalle está en Permisos).'), seg('isolation', [['auto', 'Automático'], ['off', 'Apagado']]), 'Automático')}
@@ -924,6 +930,11 @@ const actions = {
     if (isolation === 'off' && !window.confirm('Los comandos aprobados podrán modificar archivos fuera del proyecto con los permisos de tu cuenta. ¿Quieres quitar el aislamiento?')) return;
     act('settings', {isolation});
   },
+  analysis(el) {
+    const mode = el.dataset.mode;
+    if (mode && !window.confirm('La comparación revisará encargos de proyectos recientes. Para redactar propuestas se enviarán ejemplos limpios al servidor del modelo.' + (mode === 'red' ? ' También recibirá los extractos para compararlos.' : '') + ' ¿Continuar?')) return;
+    act('settings',{habilidadesAutomaticas:mode});
+  },
   skills() { if (!S.project) return toast('Abre un proyecto para gestionar las habilidades.'); ui.view = 'habilidades'; render(); },
   async skill(el) {
     const action = el.dataset.action, name = el.dataset.name;
@@ -1031,7 +1042,8 @@ document.addEventListener('input', (ev) => {
 });
 document.addEventListener('change', (ev) => {
   const el = ev.target, f = el.dataset && el.dataset.f;
-  if (f === 'modelName') act('settings', { modelName: el.value }).then(() => actions.testmodel());
+  if (f === 'umbral') act('settings',{umbral:Number(el.value)});
+  else if (f === 'modelName') act('settings', { modelName: el.value }).then(() => actions.testmodel());
   else if (f === 'maxSteps') act('settings', { maxSteps: Number(el.value) });
   else if (f === 'until') { ui.modal.until = el.value; render(); }
   else if (f === 'dirpath') cd(el.value);

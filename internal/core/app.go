@@ -62,6 +62,12 @@ type PendingPermission struct {
 
 // App is the whole running program.
 type App struct {
+	analysis       Analysis
+	analysisCancel context.CancelFunc
+	analysisDone   chan struct{}
+	analysisTimer  *time.Timer
+	idleSince      time.Time
+	shuttingDown   bool
 	skills         map[string]Skill
 	skillDir       string
 	selectedSkills []Skill
@@ -124,6 +130,10 @@ func NewApp(appDir, dataDir, version string) (*App, error) {
 		agent: AgentState{Kind: "listo", Since: time.Now()},
 	}
 	a.loadSkills()
+	_ = readJSON(filepath.Join(a.skillRoot(), "indice", "actividad.json"), &a.analysis)
+	a.analysis.Active = false
+	a.analysis.Local = false
+	a.scheduleLocked()
 	a.EnginePath = findEngine(appDir)
 	a.inv = DetectInventory(appDir, store.Get().RuntimeDir)
 	_ = os.WriteFile(filepath.Join(appDir, "INVENTARIO.md"), []byte(a.inv.Markdown()), 0o644)
@@ -208,6 +218,8 @@ func (a *App) setAgentLocked(kind, detail string) {
 
 // SettingsPatch carries the fields the settings screen may change.
 type SettingsPatch struct {
+	SkillMode       *string   `json:"habilidadesAutomaticas"`
+	SkillThreshold  *float64  `json:"umbral"`
 	ModelURL        *string   `json:"modelURL"`
 	ModelName       *string   `json:"modelName"`
 	APIKey          *string   `json:"apiKey"`
@@ -224,6 +236,9 @@ type SettingsPatch struct {
 // UpdateSettings saves changes. Anything the engine depends on restarts it
 // before the next encargo.
 func (a *App) UpdateSettings(patch SettingsPatch) error {
+	if patch.SkillMode != nil || patch.SkillThreshold != nil || patch.ModelURL != nil {
+		a.cancelAnalysis()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if patch.RuntimeDir != nil && a.busy != "" {
@@ -235,7 +250,19 @@ func (a *App) UpdateSettings(patch SettingsPatch) error {
 	}
 	engineChanged, runtimeChanged := false, false
 	err := a.store.Update(func(s *Settings) {
+		if patch.SkillMode != nil {
+			switch *patch.SkillMode {
+			case "red", "local":
+				s.SkillMode = *patch.SkillMode
+			default:
+				s.SkillMode = ""
+			}
+		}
+		if patch.SkillThreshold != nil && *patch.SkillThreshold >= .5 && *patch.SkillThreshold <= 1 {
+			s.SkillThreshold = *patch.SkillThreshold
+		}
 		if patch.ModelURL != nil && *patch.ModelURL != s.ModelURL {
+			s.SkillMode = ""
 			s.ModelURL, engineChanged = strings.TrimSpace(*patch.ModelURL), true
 		}
 		if patch.ModelName != nil && *patch.ModelName != s.ModelName {
@@ -279,6 +306,7 @@ func (a *App) UpdateSettings(patch SettingsPatch) error {
 	if err != nil {
 		return err
 	}
+	a.scheduleLocked()
 	if isolationChanged && a.session != nil {
 		answer := "Usar el nivel comprobado"
 		if IsolationMode(*patch.Isolation) == "off" {
@@ -392,6 +420,7 @@ func (a *App) OpenProjectPath(path string) error {
 	a.manifest, a.tree, a.web = nil, nil, false
 	a.agent = AgentState{Kind: "listo", Since: time.Now()}
 	a.touchRecentLocked()
+	a.scheduleLocked()
 	a.changedLocked()
 	return nil
 }
@@ -889,6 +918,7 @@ func clip(text string, n int) string {
 
 // Submit starts an encargo, or queues it behind the one in progress.
 func (a *App) Submit(text string) error {
+	a.cancelAnalysis()
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return errors.New("escribe qué quieres encargar")
@@ -1035,6 +1065,7 @@ func (a *App) run(e *Encargo) {
 		a.noteLocked(fmt.Sprintf("Terminó el encargo %d: la autonomía volvió sola a «%s».", e.N, levelName(a.level)))
 	}
 	a.current, a.running = nil, false
+	a.reviewSkillsLocked()
 	switch state {
 	case "terminado":
 		a.setAgentLocked("terminado", fmt.Sprintf("El encargo %d terminó a las %s", e.N, now.Format("15:04")))
@@ -1045,6 +1076,7 @@ func (a *App) run(e *Encargo) {
 	}
 	a.saveLocked()
 	a.touchRecentLocked()
+	a.scheduleLocked()
 	if len(a.queue) > 0 && state == "terminado" {
 		next := a.queue[0]
 		a.queue = a.queue[1:]
@@ -1658,6 +1690,8 @@ func (a *App) Undo(n int) (UndoPlan, error) {
 	a.noteLocked(fmt.Sprintf("Deshiciste %s: los archivos volvieron a como estaban antes. Lo retirado quedó en %s/papelera.", label, metaDir))
 	a.carry = fmt.Sprintf("La persona deshizo %s. Los archivos del proyecto volvieron a como estaban antes de ese trabajo; no lo des por hecho.", label)
 	a.manifest, a.tree = nil, nil
+	a.reviewSkillsLocked()
+	a.scheduleLocked()
 	a.saveLocked()
 	a.changedLocked()
 	return plan, nil
@@ -1894,6 +1928,7 @@ func (a *App) NewSessionNow() error {
 	a.levelUntil, a.rules, a.queue, a.carry = "", nil, nil, ""
 	a.agent = AgentState{Kind: "listo", Since: time.Now()}
 	a.touchRecentLocked()
+	a.scheduleLocked()
 	a.changedLocked()
 	return nil
 }
@@ -1962,7 +1997,8 @@ type Deliverable struct {
 
 // State is everything the interface needs to draw itself.
 type State struct {
-	Skills []Skill `json:"habilidades"`
+	Analysis Analysis `json:"analisis"`
+	Skills   []Skill  `json:"habilidades"`
 
 	Version     string              `json:"version"`
 	OS          string              `json:"os"`
@@ -2016,6 +2052,7 @@ func (a *App) Snapshot() State {
 	}
 	st.Isolation.Mode = IsolationMode(st.Settings.Isolation)
 	st.Isolation.Active = a.isolationActiveLocked()
+	st.Analysis = a.analysis
 	st.Settings.APIKey = ""
 	for _, s := range a.skills {
 		st.Skills = append(st.Skills, s)
@@ -2184,6 +2221,10 @@ func (a *App) BeforeHash(rel string) (string, bool) {
 
 // Shutdown stops the engine and saves.
 func (a *App) Shutdown() {
+	a.mu.Lock()
+	a.shuttingDown = true
+	a.mu.Unlock()
+	a.cancelAnalysis()
 	a.mu.Lock()
 	a.saveLocked()
 	a.stopEngineLocked()

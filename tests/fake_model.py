@@ -19,6 +19,7 @@ son las de resumen de sesión y reciben un resumen fijo.
 
 Uso: fake_model.py <puerto>
 """
+import hashlib
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -113,9 +114,19 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             request = {}
         usage = {"prompt_tokens": len(raw) // 4, "completion_tokens": 8, "total_tokens": len(raw) // 4 + 8}
+        if self.path == "/v1/embeddings":
+            value = request["input"].lower()
+            seed = "recibos" if "recibos" in value else value
+            digest = hashlib.sha256(seed.encode()).digest()
+            vector = [(digest[i % 32] - 128) / 128 for i in range(768)]
+            self.reply("application/json", json.dumps({"data":[{"index":0, "embedding":vector}]}).encode())
+            return
         if not request.get("stream"):
+            answer = SUMMARY
+            if "PROPUESTA_LOCAL" in request["messages"][0]["content"]:
+                answer = "Organizar recibos por mes\nCuándo usarla\nAl ordenar recibos.\nPasos\nRevisa las fechas.\nErrores a evitar\nNo mezcles meses.\nCómo comprobar el resultado\nCompara las cantidades."
             self.reply("application/json", json.dumps({"choices": [
-                {"index": 0, "message": {"role": "assistant", "content": SUMMARY}, "finish_reason": "stop"}],
+                {"index": 0, "message": {"role": "assistant", "content": answer}, "finish_reason": "stop"}],
                 "usage": usage}).encode())
             return
         kind, name, args = plan(request.get("messages", []))
