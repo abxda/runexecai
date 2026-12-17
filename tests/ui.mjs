@@ -41,7 +41,7 @@ const says = (text) => `document.body.innerText.toLowerCase().includes(${JSON.st
 
 await step('el primer arranque pide el modelo', async () => { await b.until(says('dónde está tu modelo'), 15000); await shot('01-primer-arranque'); });
 await step('probar y guardar el modelo lleva a los proyectos', async () => {
-  await b.type('#f-url', `127.0.0.1:${modelPort}`); await b.click('[data-a=testmodel]');
+  await b.type('#f-url', `127.0.0.1:${modelPort}/v1/models/`); await b.click('[data-a=testmodel]');
   await b.until(says('Recientes'), 30000); await shot('02-proyectos');
 });
 await step('crear un proyecto con el selector de carpetas', async () => {
@@ -50,9 +50,25 @@ await step('crear un proyecto con el selector de carpetas', async () => {
   await b.type('#dirname', 'Proyecto de prueba'); await shot('03-selector'); await b.click('[data-a=pickdir]');
   await b.until(`!!document.querySelector('#composer')`, 10000);
 });
+await step('el ejemplo se puede editar y el borrador sobrevive al cambio de vista', async () => {
+  await shot('03-proyecto');
+  await b.click('[data-a=idea]');
+  const draft = await b.js(`document.querySelector('#composer').value`);
+  if (!draft || !await b.js(idle)) throw new Error('el ejemplo debe quedar sin enviar');
+  await b.click('nav [data-view=permisos]');
+  await b.click('nav [data-view=bitacora]');
+  if (draft !== await b.js(`document.querySelector('#composer').value`)) throw new Error('se perdió el borrador');
+});
 await step('un encargo se detiene a pedir permiso', async () => {
   await b.type('#composer', 'PRUEBA-ARCHIVO: crea el archivo y ejecuta el comando.'); await b.key('#composer', 'Enter');
   await b.until(`!!document.querySelector('.ask')`, 60000); await sleep(400); await shot('04-espera-tu-decision');
+});
+await step('desde Ajustes puedo volver a revisar la solicitud pendiente', async () => {
+  await b.click('nav [data-view=ajustes]');
+  await b.until(`document.querySelector('[data-a=review]')?.offsetHeight > 0`, 5000);
+  await b.key('body', 'Enter');
+  await b.click('[data-a=review]');
+  await b.until(`document.querySelector('.ask')?.offsetHeight > 0`, 5000);
 });
 await step('permitir con el botón y terminar', async () => {
   let given = 0;

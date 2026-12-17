@@ -161,6 +161,18 @@ func (s *Server) Serve() error {
 		writeJSON(w, http.StatusOK, s.App.TestModel(r.Context(), in.URL, in.Key, in.Model, in.Save))
 	})
 	api("tools/rescan", func(w http.ResponseWriter, r *http.Request) { s.App.RescanTools(); ok(w) })
+	api("tools/install", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Path string }
+		if err := decode(r, &in); err != nil {
+			fail(w, err)
+			return
+		}
+		if err := s.App.InstallBackpack(in.Path); err != nil {
+			fail(w, err)
+			return
+		}
+		ok(w)
+	})
 	api("isolation/check", func(w http.ResponseWriter, r *http.Request) { go s.App.CheckIsolation(); ok(w) })
 	api("fs/list", s.listDir)
 	api("project/open", s.simple(func(in map[string]string) error { return s.App.OpenProjectPath(in["path"]) }))
@@ -401,6 +413,8 @@ func (s *Server) listDir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dirs := []dirEntry{}
+	zips := []dirEntry{}
+	showZIP := r.URL.Query().Get("zip") == "1"
 	for _, entry := range entries {
 		name := entry.Name()
 		if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "$") {
@@ -414,6 +428,8 @@ func (s *Server) listDir(w http.ResponseWriter, r *http.Request) {
 		}
 		if isDir {
 			dirs = append(dirs, dirEntry{Name: name, Path: filepath.Join(path, name)})
+		} else if showZIP && entry.Type().IsRegular() && strings.EqualFold(filepath.Ext(name), ".zip") {
+			zips = append(zips, dirEntry{Name: name, Path: filepath.Join(path, name)})
 		}
 	}
 	sort.Slice(dirs, func(i, j int) bool { return strings.ToLower(dirs[i].Name) < strings.ToLower(dirs[j].Name) })
@@ -421,5 +437,5 @@ func (s *Server) listDir(w http.ResponseWriter, r *http.Request) {
 	if parent == path {
 		parent = ""
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": path, "parent": parent, "dirs": dirs, "roots": core.Roots(), "sep": string(filepath.Separator)})
+	writeJSON(w, http.StatusOK, map[string]any{"path": path, "parent": parent, "dirs": dirs, "zips": zips, "roots": core.Roots(), "sep": string(filepath.Separator)})
 }

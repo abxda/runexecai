@@ -19,6 +19,14 @@ EMPEZAR
 
 HERRAMIENTAS PORTABLES (opcional)
 
+  En Windows x64, si tienes la mochila de desarrollo, pulsa "Elegir ZIP"
+  al abrir el programa o en Ajustes. Usa solo un ZIP de confianza: se
+  ejecutarán las herramientas para comprobarlas. Reserva 5 GB libres.
+  "Mover y configurar" deja el ZIP junto al programa, extrae runtime y
+  retira el original al terminar. No sustituye otra mochila.
+  Las herramientas trabajan en este equipo; el modelo sigue en el servidor
+  que hayas elegido.
+
   Si tienes una carpeta con Python, R, Go, Git o GCC portables, ponla junto al
   programa con el nombre "runtime", o indícala en Ajustes > Herramientas:
 

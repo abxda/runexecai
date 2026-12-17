@@ -17,6 +17,10 @@ Baja el paquete de tu sistema desde la **[última versión](https://github.com/a
 
 No se instala nada. La primera vez te pide la dirección de tu modelo; después eliges o creas una carpeta de proyecto y escribes tu primer encargo. La ventana usa Edge o Chrome si están en el equipo; si no, se abre en tu navegador.
 
+Puedes pegar la dirección del servidor terminada en `/v1` o `/v1/models`. Si ofrece varios modelos, comprueba el elegido en **Proyectos → Cambiar**. Usa un servidor de confianza: recibirá tus encargos y los archivos que lea la IA.
+
+Para empezar sin archivos elige **Nuevo proyecto**. En la bitácora, pulsa un ejemplo para añadirlo al borrador, ajústalo y pulsa **Enviar encargo**. Puedes consultar otras vistas sin perder el borrador mientras mantengas abierto el proyecto. En ventanas estrechas, alterna entre **Archivos**, **Encargos** y **Resultados**.
+
 El ejecutable de Windows no está firmado: Windows avisa la primera vez («Más información» → «Ejecutar de todas formas»).
 
 ## Qué ves
@@ -24,7 +28,7 @@ El ejecutable de Windows no está firmado: Windows avisa la primera vez («Más 
 - **Bitácora.** Cada encargo es una tarjeta con sus pasos: qué leyó, qué archivo creó o cambió, qué comando ejecutó y con qué permiso. Cada encargo se puede deshacer: los archivos vuelven a como estaban y lo retirado queda en una papelera dentro del proyecto.
 - **Panel de instrumentos.** Qué hace el agente ahora, botón de detener, memoria de trabajo del modelo en porcentaje, gasto de la sesión en tokens y nivel de autonomía.
 - **Mapa de archivos.** El proyecto, con marcas de lo que el agente creó, cambió o solo leyó. Vista previa, diferencias y «abrir con el programa del sistema». RunExecAi no trae editor.
-- **Entregables.** Las tablas, gráficas y documentos que produce el agente, listos para abrir.
+- **Resultados.** Las tablas, gráficas y documentos que produce el agente, listos para abrir.
 - **Memoria.** Cada sesión se guarda sola dentro del proyecto con un resumen escrito por el modelo. Se puede buscar en ellas y retomarlas: el agente parte del resumen, no de la conversación entera.
 - **Gasto.** Cuánto leyó y escribió el modelo, encargo por encargo, y «Resumir y seguir» cuando la memoria de trabajo se llena.
 - **Permisos.** El nivel de autonomía, lo que el agente puede hacer ahora sin preguntar y el historial de todas las decisiones.
@@ -53,6 +57,24 @@ El agente trabaja **dentro de la carpeta del proyecto**. Salir de ella requiere 
 - **Sin aislamiento.** Un comando que apruebas corre con tu cuenta: RunExecAi decide si se ejecuta, pero no puede vigilar lo que ese programa haga por dentro, y la detección de rutas de fuera es una lectura del texto del comando, no una barrera. Hoy es el caso de Windows: con el aislamiento de Zero 0.14 encendido no llega a ejecutarse ningún comando (pasa igual en el Zero original; lo comprueban las pruebas de este repositorio y las del motor). Que funcione en Windows es el trabajo pendiente más importante.
 
 ## Herramientas portables
+
+### Mochila para Windows x64
+
+La mochila es un ZIP independiente del programa. Si no hay herramientas portables configuradas, al abrir RunExecAi pulsa **Elegir ZIP…** (también en **Ajustes → Mochila de desarrollo**). Busca la carpeta donde guardaste el ZIP, selecciónalo y confirma **Mover y configurar**. Si eliges **Ahora no**, puedes seguir con las herramientas del equipo.
+
+Usa solo una mochila de confianza: el programa ejecuta las cinco herramientas para comprobarlas. Para la versión 5.0 reserva 5 GB libres. RunExecAi copia el ZIP junto al ejecutable, extrae `runtime` y solo retira el original tras comprobar la instalación. Si el ZIP ya está junto al ejecutable, lo usa allí. No reemplaza otra carpeta `runtime` ni otro ZIP del mismo nombre.
+
+Las herramientas se ejecutan en Windows sin modificar el `PATH` del sistema. La mochila no incluye un modelo: los encargos siguen yendo al servidor de IA configurado. Para mover la instalación, lleva la carpeta completa de RunExecAi.
+
+Para reconstruir el ZIP desde un laboratorio Windows ya preparado, usa Python 3.13 y un nombre de salida nuevo:
+
+```powershell
+& C:\00_test_zero\runtime\python\python.exe scripts\mochila.py C:\00_test_zero\runtime ..\Mochila-Windows-x64-5.0.zip
+```
+
+El empaquetador conserva los archivos del laboratorio y añade lanzadores relativos para los comandos de Python. Para probar los cinco programas con el entorno del agente, asigna a `RUNEXECAI_TEST_BACKPACK` la ruta absoluta de una copia de prueba ya equipada y ejecuta `go test -count=1 -v -run TestWindowsBackpack ./internal/core`.
+
+### Usar una carpeta sin comprimir
 
 Si tienes una carpeta con Python, R, Go, Git o GCC portables, ponla junto al programa con el nombre `runtime`, o indícala en Ajustes. No se copia: se usa donde está.
 

@@ -41,9 +41,12 @@ func authHeader(key string) string {
 }
 
 // TestModel asks an OpenAI-compatible server for its models. It accepts the
-// address with or without the trailing /v1 and reports the one that answers.
+// base address or the full /v1/models URL and reports the working base.
 func TestModel(ctx context.Context, rawURL, key, wanted string) ModelTest {
 	base := strings.TrimRight(strings.TrimSpace(rawURL), "/")
+	if strings.HasSuffix(base, "/v1/models") {
+		base = strings.TrimSuffix(base, "/models")
+	}
 	out := ModelTest{URL: base, Models: []string{}}
 	if base == "" {
 		out.Error = "Falta la dirección del servidor."

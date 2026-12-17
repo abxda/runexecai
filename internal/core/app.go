@@ -163,11 +163,11 @@ func (a *App) Subscribers() int {
 	return len(a.subs)
 }
 
-// Running reports whether an encargo is in progress.
+// Running keeps the process alive during work, including portable installation.
 func (a *App) Running() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.running
+	return a.running || a.busy != ""
 }
 
 func (a *App) changedLocked() { a.dirty = true }
@@ -222,6 +222,9 @@ type SettingsPatch struct {
 func (a *App) UpdateSettings(patch SettingsPatch) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if patch.RuntimeDir != nil && a.busy != "" {
+		return errors.New("espera a que termine: " + a.busy)
+	}
 	engineChanged, runtimeChanged := false, false
 	err := a.store.Update(func(s *Settings) {
 		if patch.ModelURL != nil && *patch.ModelURL != s.ModelURL {
@@ -312,6 +315,9 @@ func (a *App) RescanTools() {
 	inv := DetectInventory(a.AppDir, a.store.Get().RuntimeDir)
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.busy != "" || inv.Checked.Before(a.inv.Checked) {
+		return
+	}
 	a.inv = inv
 	_ = os.WriteFile(filepath.Join(a.AppDir, "INVENTARIO.md"), []byte(inv.Markdown()), 0o644)
 	if a.project != nil {

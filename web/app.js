@@ -153,13 +153,21 @@ function render() {
   patch($('#top'), renderTop());
   const view = currentView();
   const root = $('#view');
+  if (!S.project) ui.draft = null;
   if (ui.shown !== view) {
+    if (S.project && $('#composer')) ui.draft = { project: S.project.root, text: $('#composer').value };
+    root.dataset.view = view;
+    delete root.dataset.side;
     root.innerHTML = skeleton(view);
     root.__html = null;
     ui.shown = view;
     if (view === 'memoria') loadMemory();
     const log = $('#log');
-    if (log) setTimeout(() => { log.scrollTop = log.scrollHeight; }, 0);
+    if (log) {
+      const box = $('#composer');
+      if (ui.draft?.project === S.project.root) { box.value = ui.draft.text; grow(box); }
+      setTimeout(() => { log.scrollTop = log.scrollHeight; }, 0);
+    }
   }
   ({ setup: drawSetup, inicio: drawInicio, bitacora: drawBitacora, memoria: drawMemoria, gasto: drawGasto, permisos: drawPermisos, ajustes: drawAjustes }[view])();
   patch($('#modal'), renderModal());
@@ -168,12 +176,13 @@ function render() {
 
 function skeleton(view) {
   if (view === 'bitacora') {
-    return `<aside class="left col" aria-label="Mapa de archivos"><div id="lh"></div><div id="tree" class="scroll grow"></div><div id="fsel"></div></aside>
+    return `<div class="side-tabs"><button class="btn btn-s" data-a="side" data-side="left">${I.folder}Archivos</button><button class="btn btn-s" data-a="side" data-side="">Encargos</button><button class="btn btn-s" data-a="side" data-side="right">Resultados</button></div>
+<aside class="left col" aria-label="Mapa de archivos"><div id="lh"></div><div id="tree" class="scroll grow"></div><div id="fsel"></div></aside>
 <main class="center col"><div id="loghead"></div><div id="log" class="scroll grow" data-stick style="padding:0 24px 0 12px"></div><div id="queue"></div>
-<div class="composer"><div class="card" style="padding:10px 12px 10px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow)">
+<div class="composer"><div class="card">
 <textarea id="composer" aria-label="Nuevo encargo" rows="1"></textarea>
-<div class="row"><span class="grow"></span><span class="small muted"><span class="kbd">Enter</span> encarga · <span class="kbd">Mayús</span>+<span class="kbd">Enter</span> nueva línea</span>
-<button class="btn btn-p" data-a="send">Encargar${I.arrow}</button></div></div></div></main>
+<div class="row"><span class="grow small muted">Enter para enviar · Mayús + Enter para otra línea</span>
+<button class="btn btn-p" data-a="send"><span id="send-label"></span>${I.arrow}</button></div></div></div></main>
 <aside class="right col" aria-label="Entregables"><div id="ent" class="scroll grow col"></div><div id="rules"></div></aside>`;
   }
   if (view === 'memoria') {
@@ -269,9 +278,14 @@ function renderTop() {
     ? tab('bitacora', I.book, 'Bitácora') + tab('memoria', I.clock, 'Memoria') + tab('gasto', I.gauge, 'Gasto') + tab('permisos', I.shield, 'Permisos') + tab('ajustes', I.sliders, 'Ajustes')
     : (S.modelReady ? tab('inicio', I.grid, 'Proyectos') : '') + tab('ajustes', I.sliders, 'Ajustes');
   let html = `<header class="bar-top"><button class="brand" data-a="home" title="Ir a los proyectos"><img src="img/${$('#app').classList.contains('oscuro') ? 'logo-claro' : 'logo'}.svg" alt=""><span>Run<b>Exec</b><i>Ai</i></span></button>`;
-  if (p) html += `<span class="vsep"></span><div class="row grow" style="align-items:baseline"><span style="font-weight:600;white-space:nowrap">${esc(p.name)}</span><span class="mono muted ell">${esc(p.root)}</span></div>`;
+  if (p) html += `<span class="vsep"></span><button class="row grow project-switch" data-a="home" title="Cambiar de proyecto · ${esc(p.root)}">${I.folder}<strong class="ell">${esc(p.name)}</strong>${I.down}</button>`;
   else html += '<span class="grow"></span>';
-  html += `${modelChip()}${S.modelReady ? isolationChip() : ''}<nav class="views" aria-label="Vistas">${nav}</nav></header>`;
+  html += `${modelChip()}${S.modelReady && p ? isolationChip() : ''}<nav class="views" aria-label="Vistas">${nav}</nav></header>`;
+  if (S.os === 'windows' && !S.inventory.runtimeDir && !ui.skipPack && (view === 'inicio' || view === 'setup')) {
+    html += `<section class="pack"><img src="img/mochila.svg" alt="" width="54" height="54"><div class="grow"><strong>¿Tienes la mochila portable de desarrollo?</strong><p>Usa Python, R, Go, Git y C en este equipo sin instalarlos en Windows. También puedes hacerlo después en Ajustes.</p></div>
+<button class="btn btn-q" data-a="skipPack">Ahora no</button><button class="btn btn-p" data-a="choose" data-purpose="zip">Elegir ZIP…</button></section>`;
+  }
+  if (S.pending) html += `<div class="banner warn decision">${I.warn}<strong class="grow">La IA está en pausa hasta que decidas.</strong><button class="btn btn-s" data-a="review">Revisar solicitud</button></div>`;
   if (ui.lost) html += `<div class="banner warn">${I.warn}Se perdió la conexión con RunExecAi. Si cerraste el programa, vuelve a abrirlo.</div>`;
   if (!S.engineOK) html += `<div class="banner warn">${I.warn}Falta el motor (carpeta <span class="mono">engine</span>). Descomprime RunExecAi completo; así no puede trabajar.</div>`;
   const u = S.update;
@@ -286,11 +300,11 @@ function renderTop() {
   if (p && view !== 'ajustes') {
     const m = memoryInfo();
     const s = S.session;
-    html += `<section class="panel" aria-label="Panel de instrumentos"><div style="flex:1.35 1 360px">${agentHead()}</div>
+    html += `<section class="panel" aria-label="Panel de instrumentos"><div>${agentHead()}</div>
 <div style="flex:1 1 250px;gap:5px"><div class="row" style="justify-content:space-between;align-items:baseline"><span class="lbl">Memoria de trabajo</span><span>${m.pct >= 90 ? '<span class="small" style="color:var(--red);font-weight:600;margin-right:8px">Casi llena</span>' : ''}<strong style="font-size:15px">${m.size ? m.pct + ' %' : '—'}</strong></span></div>${memoryBar(m)}
-<div class="small muted ell"><span class="soft">${num(m.used)} de ${m.size ? num(m.size) : '¿?'}</span> · lo que el modelo tiene presente ahora</div></div>
+<div class="small muted ell">${num(m.used)} de ${m.size ? num(m.size) : 'capacidad desconocida'} tokens</div></div>
 <div style="flex:.75 1 190px;gap:3px"><span class="lbl">Gasto de la sesión</span><strong style="font-size:15px">${num(s.sent + s.received)} <span style="font-weight:500;font-size:12px" class="muted">tokens</span></strong><span class="small muted ell">en ${plural(s.encargos.length, 'encargo', 'encargos')} · <a href="#" data-a="view" data-view="gasto">Ver detalle</a></span></div>
-<div style="flex:1.3 1 430px"><div class="row" style="gap:10px"><span class="lbl" style="flex:none">Autonomía</span>${levelSeg()}</div><div class="small muted ell">${LEVELS[S.level].line}</div></div></section>`;
+<div>${levelSeg()}<div class="small muted ell">${LEVELS[S.level].line}</div></div></section>`;
   }
   return html;
 }
@@ -348,14 +362,14 @@ function askPanel(p) {
   }
   const facts = [];
   if (p.kind === 'crear' || p.kind === 'cambiar') {
-    facts.push(p.inside ? ['Fuera del proyecto', 'No toca nada', ''] : ['Fuera del proyecto', 'Este archivo está fuera de la carpeta del proyecto', 'amber']);
+    facts.push(p.inside ? ['Ubicación', 'Dentro de la carpeta del proyecto', ''] : ['Ubicación', 'Fuera de la carpeta del proyecto', 'amber']);
   }
   if (p.kind === 'ejecutar') {
     facts.push(p.outside ? ['Fuera del proyecto', 'El comando nombra rutas de fuera. Léelo con cuidado.', 'amber'] : ['Fuera del proyecto', 'No nombra rutas de fuera', '']);
     if (p.escalation === 'fuera') facts.push(['Aislamiento', 'Pide ejecutarlo FUERA del aislamiento: correría con tu cuenta, sin esa barrera.' + (p.reason ? ` Su motivo: «${p.reason}»` : ''), 'amber']);
     else if (p.escalation === 'mas') facts.push(['Aislamiento', 'Pide más acceso del que el aislamiento le da.' + (p.reason ? ` Su motivo: «${p.reason}»` : ''), 'amber']);
     else if (p.isolated) facts.push(['Aislamiento', 'Corre aislado: no puede escribir fuera del proyecto ni usar la red.', '']);
-    else facts.push(['Alcance real', 'Sin aislamiento: corre con tu cuenta y puede hacer lo mismo que tú.', '']);
+    else facts.push(['Alcance real', 'Sin aislamiento: puede modificar archivos fuera del proyecto con los permisos de tu cuenta.', 'amber']);
   }
   if (p.kind === 'web') facts.push(['Internet', 'Esta consulta sale de tu red hacia un buscador público.', 'amber']);
   const factsHtml = facts.length ? `<div class="facts">${facts.map(([k, v, tone]) => `<div><div class="lbl">${k}</div><div style="${tone ? 'color:var(--amber);font-weight:600' : ''}">${esc(v)}</div></div>`).join('')}</div>` : '';
@@ -398,19 +412,34 @@ ${canUndo ? `<button class="btn btn-q btn-s" data-a="undo" data-n="${e.n}">${I.u
 ${!active && e.steps.length ? `<button class="btn btn-q btn-s btn-i" style="width:26px" data-a="enc" data-n="${e.n}" aria-label="${open ? 'Ocultar' : 'Ver'} los pasos" title="${open ? 'Ocultar' : 'Ver'} los ${e.steps.length} pasos">${open ? I.up : I.down}</button>` : ''}</div>${body}</article></div></div>`;
 }
 
+const ideas = [
+  [I.grid, 'Crear una página', 'Crea una página web para mi negocio. Antes de empezar, pregúntame qué ofrezco y qué estilo prefiero.'],
+  [I.search, 'Explorar mis archivos', 'Revisa los archivos de esta carpeta y explícame qué contienen y para qué sirven, sin cambiar nada.'],
+  [I.book, 'Planear una aplicación', 'Ayúdame a definir mi aplicación. Hazme una pregunta a la vez y después propón un plan sencillo, sin crear archivos todavía.'],
+];
+
 function drawBitacora() {
   const s = S.session;
   patch($('#loghead'), `<div class="row" style="padding:12px 24px 8px;gap:12px"><h1 style="font-size:16px;font-weight:600">Bitácora</h1><span class="small muted ell">Sesión del ${dia(s.started)} · empezó ${hhmm(s.started)}${s.resumedFrom ? ' · continúa una anterior' : ''}</span><span class="grow"></span>
-<button class="btn btn-q btn-s" data-a="view" data-view="memoria">${I.search}Buscar</button><button class="btn btn-s" data-a="view" data-view="memoria">${I.clock}Sesiones anteriores</button></div>`);
+<button class="btn btn-s" data-a="view" data-view="memoria">${I.clock}Sesiones anteriores</button></div>`);
   const items = [...s.encargos.map((e) => ({ t: e.started, e })), ...s.notes.map((n) => ({ t: n.time, n }))].sort((a, b) => new Date(a.t) - new Date(b.t));
   let log = items.map((it) => (it.e ? encCard(it.e) : `<div class="tl"><div class="time">${hhmm(it.t)}</div><div class="rail"><span style="width:9px;height:9px;border-radius:50%;background:var(--line-2);margin:6px 0"></span><span class="line"></span></div><div class="body"><div class="small muted" style="padding:6px 0 2px">${esc(it.n.text)}</div></div></div>`)).join('');
   if (!items.length) {
-    log = `<div class="empty" style="margin-top:8vh"><p style="font-size:15px;color:var(--ink-2);margin-bottom:6px">Aquí quedará el diario de lo que le encargues al agente.</p><p>Escribe abajo qué necesitas, con tus palabras. Por ejemplo: «Revisa los archivos de esta carpeta y dime qué contienen».</p>${s.carriedSummary ? `<div class="card" style="text-align:left;padding:12px 14px;margin:16px auto 0;max-width:640px"><div class="lbl">El agente parte de este resumen</div><p class="soft" style="margin-top:6px">${esc(s.carriedSummary)}</p></div>` : ''}</div>`;
+    log = `<section class="welcome"><div class="lbl">${s.carriedSummary ? 'Continuar sesión' : 'Paso 3 de 3 · Primer encargo'}</div><h2>¿Qué quieres lograr?</h2>
+<p class="soft">Cuéntaselo a la IA o elige un ejemplo para editarlo antes de enviar.</p>
+<div class="ideas">${ideas.map(([icon, title], i) => `<button class="card" data-a="idea" data-i="${i}">${icon}<strong class="grow">${title}</strong>${I.arrow}</button>`).join('')}</div>
+<p class="muted small">Aquí verás cada paso y podrás deshacer los cambios en tus archivos.</p>
+${s.carriedSummary ? `<div class="card sec"><div class="lbl">El agente parte de este resumen</div><p class="soft">${esc(s.carriedSummary)}</p></div>` : ''}</section>`;
   }
   patch($('#log'), log);
   patch($('#queue'), S.queue.length ? `<div style="padding:6px 24px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="lbl">En cola</span>${S.queue.map((q, i) => `<span class="chip" title="${esc(q)}"><span class="ell" style="max-width:320px">${esc(q)}</span><button class="btn-q" style="border:0;background:none;cursor:pointer;display:inline-flex;padding:0" data-a="unqueue" data-i="${i}" aria-label="Quitar de la cola">${I.x}</button></span>`).join('')}</div>` : '');
   const box = $('#composer');
-  if (box) box.placeholder = !S.modelReady ? 'Configura el modelo en Ajustes para poder encargar…' : S.running ? 'Escribe el siguiente encargo… se enviará cuando termine el actual' : 'Escribe un encargo: qué necesitas, con tus palabras…';
+  box.placeholder = S.running ? 'El siguiente encargo empezará cuando termine el actual…' : 'Describe lo que necesitas con tus palabras…';
+  $('#send-label').textContent = S.running ? 'Añadir a la cola' : 'Enviar encargo';
+  if (S.pending && ui.lastPending !== S.pending.id) {
+    ui.lastPending = S.pending.id;
+    delete $('#view').dataset.side;
+  }
   drawTree();
   drawEntregables();
 }
@@ -470,7 +499,7 @@ function miniTable(pv, rows) {
 
 function drawEntregables() {
   const list = S.entregables;
-  let html = `<div class="row" style="padding:14px 14px 4px"><h2 style="font-size:13px;font-weight:600">Entregables</h2><span class="chip" style="height:20px;font-size:11px">${list.length}</span><button class="btn btn-q btn-s" style="margin-left:auto" data-a="open" data-path=".">${I.folder}Abrir carpeta</button></div><div style="padding:8px 14px 14px;display:flex;flex-direction:column;gap:10px">`;
+  let html = `<div class="row" style="padding:14px 14px 4px"><h2 style="font-size:13px;font-weight:600">Resultados</h2><span class="chip" style="height:20px;font-size:11px">${list.length}</span><button class="btn btn-q btn-s" style="margin-left:auto" data-a="open" data-path=".">${I.folder}Abrir carpeta</button></div><div style="padding:8px 14px 14px;display:flex;flex-direction:column;gap:10px">`;
   if (!list.length) html += `<div class="card empty small" style="border-style:dashed">Las gráficas, tablas y reportes que produzca el agente aparecerán aquí.</div>`;
   for (const d of list) {
     let top = '';
@@ -596,7 +625,7 @@ function modelFields(first) {
   if (ui.testing) result = `<div class="row small">${spinner()}Probando…</div>`;
   else if (check.ok) result = `<div class="row small" style="color:var(--green)">${I.check}Responde en ${check.millis < 1 ? 'menos de 1' : check.millis} ms · ofrece ${check.window ? num(check.window) + ' tokens de memoria de trabajo' : 'una memoria de trabajo que no declara'}</div>`;
   else if (check.error) result = `<div class="row small" style="color:var(--red);align-items:flex-start">${I.warn}<span>${esc(check.error)}</span></div>`;
-  return `<div class="setrow"><div><label for="f-url"><strong>Dirección del servidor</strong></label><div class="help">Dónde está el modelo. Cualquier servidor compatible con OpenAI sirve (vLLM, Ollama, LM Studio…). Recomendado: la que te dé tu área de sistemas.</div></div><div><input id="f-url" class="field mono" data-f="modelURL" value="${esc(f.modelURL)}" placeholder="http://servidor:puerto/v1" spellcheck="false" autocomplete="off"></div></div>
+  return `<div class="setrow"><div><label for="f-url"><strong>Dirección del servidor</strong></label><div class="help">Pega la dirección que te dieron para la IA. Puede terminar en /v1 o /v1/models.</div></div><div><input id="f-url" class="field mono" data-f="modelURL" value="${esc(f.modelURL)}" placeholder="http://servidor:puerto/v1" spellcheck="false" autocomplete="off"></div></div>
 <div class="setrow"><div><label for="f-key"><strong>Clave de acceso</strong></label><div class="help">Solo si el servidor la pide. Se guarda en la carpeta de RunExecAi, sin cifrar.</div></div><div><input id="f-key" class="field mono" type="password" data-f="apiKey" value="${esc(f.apiKey)}" placeholder="${S.hasKey ? 'Guardada. Escribe otra para cambiarla' : 'Opcional'}" autocomplete="off"></div></div>
 <div class="setrow"><div><strong>Probar conexión</strong><div class="help">Comprueba que el servidor responde, qué modelos ofrece y cuánta memoria de trabajo da. Al responder, se guarda.</div></div><div class="col" style="gap:8px"><div><button class="btn ${first ? 'btn-p' : ''}" data-a="testmodel" ${ui.testing ? 'disabled' : ''}>${first ? 'Probar y guardar' : 'Probar conexión'}</button></div>${result}</div></div>
 ${models.length ? `<div class="setrow"><div><label for="f-model"><strong>Modelo</strong></label><div class="help">El servidor puede ofrecer varios; este es el que usa el agente.</div></div><div><select id="f-model" class="field" data-f="modelName">${models.map((m) => `<option ${m === S.settings.modelName ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></div></div>` : ''}`;
@@ -606,25 +635,37 @@ function toolsList() {
   return S.inventory.tools.map((t) => `<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><strong style="width:130px;flex:none">${esc(t.name)}</strong><span class="mono soft">${esc(t.version || '—')}</span><span class="small muted ell grow">${t.origin === 'portable' ? 'portable' : t.origin === 'sistema' ? 'instalada en este equipo' : ''}</span>${t.ready ? `<span class="chip green" style="height:20px;font-size:11px">Lista</span>` : `<span class="chip" style="height:20px;font-size:11px">${t.path ? 'No responde' : 'No está'}</span>`}</div>`).join('');
 }
 
+function hero(label, title, text) {
+  return `<section class="hero"><div><span class="lbl">${label}</span><h1>${title}</h1><p>${text}</p></div>
+<svg viewBox="0 0 240 150" aria-hidden="true">
+<g transform="rotate(-9 120 75)"><path fill="#536ef5" d="M42 122V38q0-10 10-10h42l14 14h78q10 0 10 10v70z"/>
+<rect x="66" y="22" width="113" height="96" rx="8" fill="#b8cdfd" transform="rotate(13 123 70)"/>
+<rect x="59" y="30" width="113" height="96" rx="8" fill="white" transform="rotate(4 115 78)"/>
+<path stroke="#92aefa" stroke-width="5" stroke-linecap="round" d="M77 46h38m-39 11 73 2"/>
+<path d="M42 121 54 77q2-8 12-8h138q9 0 6 10l-13 43q-2 8-12 8H50q-10 0-8-9" fill="#84aafa"/>
+<path d="m100 88 14 11-14 11m20 0h14" fill="none" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<path fill="#75efda" d="M197 5q2 20 22 22-20 2-22 22-2-20-22-22 20-2 22-22M29 61q1 12 13 13-12 1-13 13-1-12-13-13 12-1 13-13"/></svg></section>`;
+}
+
 function drawSetup() {
-  patch($('#pg'), `<div style="max-width:760px;margin:4vh auto 0;display:flex;flex-direction:column;gap:16px;width:100%"><div class="row" style="gap:14px"><img src="img/logo.svg" width="48" height="48" alt="" style="border-radius:11px"><div><h1>Bienvenida, bienvenido a RunExecAi</h1><p class="soft">Aquí diriges a un agente de IA que trabaja sobre una carpeta: tú encargas, él hace, y tú ves qué hizo, qué le permitiste y cuánto llevas gastado.</p></div></div>
-<div class="card sec"><h2>Primero, ¿dónde está tu modelo?</h2>${modelFields(true)}</div>
-<div class="card sec"><div class="row"><h2>Herramientas que usará el agente</h2><span class="grow"></span><span class="chip">${S.toolsReady} de ${S.inventory.tools.length} listas</span></div><div>${toolsList()}</div><p class="small muted">${S.inventory.runtimeDir ? 'Carpeta portable: ' + esc(S.inventory.runtimeDir) : 'No hay carpeta «runtime» junto al programa: se usan las del equipo. Puedes indicar una en Ajustes.'}</p></div></div>`);
+  patch($('#pg'), `${hero('Paso 1 de 3 · Conexión', 'Conecta tu IA', 'Después elegirás una carpeta y podrás pedir tu primer trabajo sin escribir código.')}
+<div class="card sec"><h2>¿Dónde está tu modelo?</h2>${modelFields(true)}
+<p class="small soft">${I.lock} El servidor recibirá tus encargos y el contenido de los archivos que lea la IA. Usa uno de confianza.</p></div>`);
 }
 
 function drawInicio() {
   const recent = S.settings.recent;
   const cards = recent.map((r) => `<article class="card proj"><span class="badge" style="width:36px;height:36px;border-radius:8px">${svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', 'ic')}</span><div class="grow col" style="gap:2px"><strong class="ell">${esc(r.name)}</strong><span class="mono muted ell">${esc(r.path)}</span><span class="small soft ell">${diaCorto(r.lastUsed)}${r.lastEncargo ? ` · «${esc(firstLine(r.lastEncargo))}»` : ''}</span><span class="small muted">${plural(r.sessions, 'sesión', 'sesiones')} · ${plural(r.entregables, 'entregable', 'entregables')}</span></div><div class="col" style="gap:6px"><button class="btn btn-p" data-a="openproject" data-path="${esc(r.path)}">Abrir</button><button class="btn btn-q btn-s" data-a="forget" data-path="${esc(r.path)}" title="Solo la quita de esta lista; la carpeta no se toca">Quitar de la lista</button></div></article>`).join('');
   const set = S.settings;
-  patch($('#pg'), `<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:22px;align-items:start"><div class="col" style="gap:14px"><div><h1>Proyectos</h1><p class="soft">Cada proyecto es una carpeta. RunExecAi guarda la bitácora y la memoria del agente dentro de ella (<span class="mono">.runexecai</span>), así viajan juntas a donde la lleves.</p></div>
-<div class="grid2"><button class="card proj" style="cursor:pointer;text-align:left" data-a="choose" data-purpose="open">${I.folder}<span class="col"><strong>Abrir una carpeta existente</strong><span class="small muted">Tus datos ya están en una carpeta. El agente trabajará dentro de ella.</span></span></button>
-<button class="card proj" style="cursor:pointer;text-align:left" data-a="choose" data-purpose="create">${I.plus}<span class="col"><strong>Crear una carpeta nueva</strong><span class="small muted">Empieza de cero; luego copia ahí tus archivos.</span></span></button></div>
+  patch($('#pg'), `${hero(recent.length ? 'Proyectos' : 'Paso 2 de 3 · Proyecto', '¿En qué vamos a trabajar?', 'Cada proyecto es una carpeta. Allí se guardan tus archivos y el historial de lo que haces con la IA.')}
+<div class="projects"><div class="col" style="gap:14px">
+<div class="grid2"><button class="card proj" data-a="choose" data-purpose="create"><span class="tile">${I.plus}</span><span class="col"><strong>Nuevo proyecto</strong><span class="muted">Crea una carpeta vacía para empezar desde cero.</span></span>${I.arrow}</button>
+<button class="card proj" data-a="choose" data-purpose="open"><span class="tile">${I.folder}</span><span class="col"><strong>Abrir carpeta</strong><span class="muted">Trabaja con archivos que ya tienes en tu equipo.</span></span>${I.arrow}</button></div>
 <div class="lbl" style="margin-top:6px">Recientes</div>${cards || `<div class="card empty">Todavía no has abierto ningún proyecto.</div>`}</div>
-<div class="col" style="gap:14px"><div class="lbl">Esta copia de RunExecAi</div>
-<div class="card sec"><div class="row"><h2>Portable</h2><span class="grow"></span><span class="chip">versión ${esc(S.version)}</span></div><p class="soft">Corre desde <span class="mono">${esc(S.appDir)}</span>. No instaló nada en este equipo; puedes copiar la carpeta a una USB y llevártela.</p></div>
-<div class="card sec"><div class="row"><h2>Modelo</h2><span class="grow"></span>${S.modelLocal ? `<span class="chip green">Red interna</span>` : `<span class="chip amber">Servidor externo</span>`}</div><p class="soft"><strong>${esc(set.modelName)}</strong> en <span class="mono">${esc(set.modelURL)}</span>.</p><p class="small muted">${S.modelLocal ? 'Lo que encargues no sale a internet.' : 'Lo que encargues viaja a ese servidor.'}${set.contextWindow ? ` Memoria de trabajo: ${num(set.contextWindow)} tokens.` : ''}</p></div>
-<div class="card sec"><div class="row"><h2>Protección</h2><span class="grow"></span>${S.isolation.checking ? `<span class="chip">${spinner(12)}Comprobando</span>` : S.isolation.active ? `<span class="chip green">${I.shield}Comandos aislados</span>` : `<span class="chip amber">${I.shield}Sin aislamiento</span>`}</div><p class="soft">El agente trabaja dentro de la carpeta del proyecto y te pide permiso para escribir y para ejecutar.</p><p class="small muted">${S.isolation.active ? 'Además, el sistema impide que sus comandos escriban fuera del proyecto o usen la red.' : S.isolation.mode === 'off' ? 'El aislamiento del sistema está apagado en Ajustes.' : 'El aislamiento del sistema no funciona en este equipo: un comando que apruebes corre con tu cuenta.'}</p></div>
-<div class="card sec"><div class="row"><h2>Herramientas incluidas</h2><span class="grow"></span><span class="chip">${S.toolsReady} de ${S.inventory.tools.length} listas</span></div><p class="small muted">Las usa el agente; tú no necesitas abrirlas.</p><div>${toolsList()}</div></div></div></div>`);
+<div class="col" style="gap:14px">
+<div class="card sec"><div class="row">${I.sliders}<h2 class="grow">Tu modelo de IA</h2><button class="btn btn-s" data-a="view" data-view="ajustes">Cambiar</button></div><strong>${esc(set.modelName)}</strong><p class="small muted">Tus encargos y los archivos que lea la IA se envían a ${esc(set.modelURL)}.</p></div>
+<div class="card sec"><div class="row">${I.shield}<h2 class="grow">Protección</h2>${S.isolation.checking ? `<span class="chip">${spinner(12)}Comprobando</span>` : S.isolation.active ? `<span class="chip green">Comandos aislados</span>` : `<span class="chip amber">Sin aislamiento</span>`}</div><p class="soft">Con «Pregúntame todo», la IA pide permiso antes de modificar archivos o ejecutar comandos.</p><p class="small muted">${S.isolation.checking ? 'Estamos comprobando si el sistema puede limitar los comandos a tu carpeta.' : S.isolation.active ? 'El sistema impide que los comandos aislados escriban fuera del proyecto o usen la red.' : 'Los comandos aprobados pueden modificar archivos fuera del proyecto. Si no entiendes una solicitud, recházala y pide una explicación.'}</p></div>
+<details class="card"><summary>Herramientas · ${S.toolsReady} de ${S.inventory.tools.length} listas</summary>${toolsList()}<p class="small muted">RunExecAi ${esc(S.version)} · ${esc(S.appDir)}</p></details></div></div>`);
 }
 
 function drawAjustes() {
@@ -647,9 +688,9 @@ ${row('Autonomía al empezar cada sesión', 'Con qué nivel arranca. Luego lo ca
 ${row('Aislamiento de comandos', 'Usa el aislamiento del sistema que trae Zero cuando este equipo lo permite: los comandos no pueden escribir fuera del proyecto ni usar la red. ' + (S.isolation.checking ? 'Comprobando…' : S.isolation.available ? 'En este equipo funciona.' : 'En este equipo no funciona ahora (el detalle está en Permisos).'), seg('isolation', [['auto', 'Automático'], ['off', 'Apagado']]), 'Automático')}
 ${row('Máximo de pasos por encargo', 'Al llegarle, el agente para. Si quieres que siga, le encargas «continúa».', `<div class="row"><input id="f-steps" class="field" style="width:90px" type="number" min="5" max="300" data-f="maxSteps" value="${set.maxSteps}"><span class="muted">pasos</span></div>`, '40')}</div>
 <div class="card sec"><h2>Carpetas</h2><p class="small muted">Además de la carpeta de cada proyecto, el agente puede escribir archivos en estas. Fuera de ellas, sus herramientas de archivos no escriben.</p>${dirs || '<div class="small muted">Ninguna.</div>'}<div><button class="btn btn-s" data-a="choose" data-purpose="extra">${I.plus}Agregar carpeta…</button> <span class="small muted">Recomendado: ninguna</span></div></div>
-<div class="card sec"><div class="row"><h2>Herramientas incluidas</h2><span class="grow"></span><span class="chip">${S.toolsReady} de ${inv.tools.length} listas</span></div><div>${toolsList()}</div>
+<div class="card sec"><div class="row"><img src="img/mochila.svg" width="40" height="40" alt=""><h2>Mochila de desarrollo</h2><span class="grow"></span><span class="chip">${S.toolsReady} de ${inv.tools.length} listas</span></div><div>${toolsList()}</div>
 <p class="small muted">${inv.runtimeDir ? `Vienen de la carpeta portable <span class="mono">${esc(inv.runtimeDir)}</span>; no se instala nada.` : 'No hay carpeta «runtime» junto al programa: se usan las que este equipo ya tenga.'}${inv.pythonPackages.length ? ` Python trae ${inv.pythonPackages.length} paquetes` : ''}${inv.rPackages.length ? `; R, ${inv.rPackages.length}.` : inv.pythonPackages.length ? '.' : ''} El agente recibe este inventario en cada proyecto.</p>
-<div class="row"><button class="btn btn-s" data-a="rescan">Revisar de nuevo</button><button class="btn btn-s" data-a="choose" data-purpose="runtime">Elegir la carpeta de herramientas…</button></div></div>
+<div class="row" style="flex-wrap:wrap">${S.os === 'windows' && !inv.runtimeDir ? `<button class="btn btn-s btn-p" data-a="choose" data-purpose="zip" ${S.running || S.busy ? 'disabled' : ''}>Elegir ZIP…</button>` : ''}<button class="btn btn-s" data-a="rescan">Revisar de nuevo</button><button class="btn btn-s" data-a="choose" data-purpose="runtime">Elegir la carpeta de herramientas…</button></div></div>
 <div class="card sec"><h2>Búsqueda web</h2>${row('Búsqueda web', 'Deja que el agente busque en internet. Viene apagada y no hay forma de dejarla siempre encendida.', webBox)}</div>
 <div class="card sec"><h2>Actualizaciones</h2>${row('Buscar versiones nuevas al abrir', 'RunExecAi consulta la página pública de sus versiones en GitHub. No envía nada tuyo ni de tus proyectos. En una red sin internet simplemente no encuentra nada.', seg('updateCheck', [[true, 'Sí'], [false, 'No']]), 'Sí')}${row('Versión', 'Al actualizar se conservan tus ajustes, las herramientas y todos los proyectos.', upd)}</div>
 <div class="card sec"><h2>Apariencia</h2>${row('Tema', 'Claro, oscuro o el que use tu sistema.', seg('theme', [['claro', 'Claro'], ['oscuro', 'Oscuro'], ['sistema', 'Del sistema']]), 'Del sistema')}${row('Tamaño de texto', 'Afecta a toda la ventana.', seg('textSize', [['pequeno', 'Pequeño'], ['normal', 'Normal'], ['grande', 'Grande']]), 'Normal')}</div>
@@ -660,17 +701,28 @@ ${row('Máximo de pasos por encargo', 'Al llegarle, el agente para. Si quieres q
 
 function renderModal() {
   const m = ui.modal;
+  const packIcon = '<img src="img/mochila.svg" width="48" height="48" alt="">';
+  if (ui.installing) return `<div class="dialog"><header>${packIcon}<h2>Preparando la mochila</h2></header><div class="content"><div class="row" role="status">${spinner()}${esc(S.busy || 'Preparando archivos…')}</div><p>Puede tardar varios minutos. Mantén la ventana abierta.</p></div></div>`;
+  if (m?.type === 'pack') return `<div class="dialog"><header>${packIcon}<h2>¿Usar esta mochila?</h2></header><div class="content">
+<div class="pre mono">${esc(m.path)}</div><p>Se moverá el ZIP a <strong>${esc(S.appDir)}</strong> y se extraerá allí en la carpeta <strong>runtime</strong>. El original solo se retira al terminar correctamente. Reserva 5 GB libres.</p>
+<p class="soft">Las herramientas trabajarán en tu equipo. La IA seguirá usando el servidor que configures.</p>
+<p class="banner warn">Solo continúa si confías en el origen del ZIP. Se ejecutarán programas de la mochila para comprobarlos.</p>
+${m.error ? `<div class="pre" role="alert">${esc(m.error)}</div>` : ''}</div>
+<footer><button class="btn" data-a="closemodal">Cancelar</button><button class="btn btn-p" data-a="installPack">Mover y configurar</button></footer></div>`;
+  if (m?.type === 'ready') return `<div class="dialog"><header>${packIcon}<h2>Tu mochila está lista</h2></header><div class="content"><p>La IA usará estas herramientas locales en tu próximo encargo.</p><div>${toolsList()}</div></div><footer><button class="btn btn-p" data-a="closemodal">Continuar</button></footer></div>`;
   if (ui.restarting) return `<div class="dialog"><header><h2>Reiniciando con la versión nueva…</h2></header><div class="content"><div class="row">${spinner(18)}<span>RunExecAi vuelve en unos segundos. No cierres esta ventana.</span></div></div><footer></footer></div>`;
   if (!m) return '';
   if (m.type === 'dir') {
     const d = m.data;
-    const titles = { open: 'Abrir una carpeta como proyecto', create: 'Crear una carpeta nueva', extra: 'Agregar una carpeta donde el agente puede escribir', runtime: 'Elegir la carpeta de herramientas portables' };
-    const list = d ? d.dirs.map((x) => `<button data-a="cd" data-path="${esc(x.path)}">${I.folder}<span class="ell">${esc(x.name)}</span></button>`).join('') || `<div class="empty small">No tiene carpetas dentro.</div>` : `<div class="empty small">Cargando…</div>`;
+    const zip = m.purpose === 'zip';
+    const titles = { zip: 'Elige el ZIP de la mochila', open: 'Abrir una carpeta como proyecto', create: 'Crear una carpeta nueva', extra: 'Agregar una carpeta donde el agente puede escribir', runtime: 'Elegir la carpeta de herramientas portables' };
+    const files = zip && d ? d.zips.map((x) => `<button data-a="pack" data-path="${esc(x.path)}"><img src="img/mochila.svg" width="28" height="28" alt=""><strong class="ell">${esc(x.name)}</strong></button>`).join('') || '<p class="small muted" style="padding:10px">Aquí no hay ZIP. Abre otra carpeta.</p>' : '';
+    const list = d ? files + d.dirs.map((x) => `<button data-a="cd" data-path="${esc(x.path)}">${I.folder}<span class="ell">${esc(x.name)}</span></button>`).join('') || `<div class="empty small">No tiene carpetas dentro.</div>` : `<div class="empty small">Cargando…</div>`;
     const roots = d ? d.roots.map((r) => `<button class="btn btn-s" data-a="cd" data-path="${esc(r)}">${esc(r)}</button>`).join('') : '';
     return `<div class="dialog"><header><h2>${titles[m.purpose]}</h2></header><div class="content"><div class="row" style="flex-wrap:wrap">${roots}${d && d.parent ? `<button class="btn btn-s" data-a="cd" data-path="${esc(d.parent)}">${I.up}Subir un nivel</button>` : ''}</div>
 <input id="dirpath" class="field mono" data-f="dirpath" value="${esc(m.path || (d ? d.path : ''))}" spellcheck="false" aria-label="Ruta de la carpeta"><div class="dirlist">${list}</div>
 ${m.purpose === 'create' ? `<label for="dirname"><strong>Nombre de la carpeta nueva</strong></label><input id="dirname" class="field" data-f="dirname" value="${esc(m.name || '')}" placeholder="por ejemplo: encuesta-2026">` : ''}</div>
-<footer><button class="btn" data-a="closemodal">Cancelar</button><button class="btn btn-p" data-a="pickdir">${m.purpose === 'create' ? 'Crear aquí y abrir' : 'Usar esta carpeta'}</button></footer></div>`;
+<footer><button class="btn" data-a="closemodal">Cancelar</button>${zip ? '' : `<button class="btn btn-p" data-a="pickdir">${m.purpose === 'create' ? 'Crear aquí y abrir' : 'Usar esta carpeta'}</button>`}</footer></div>`;
   }
   if (m.type === 'auto') {
     const opt = (v, t, s) => `<label class="radio ${m.until === v ? 'on' : ''}"><input type="radio" name="until" data-f="until" value="${v}" ${m.until === v ? 'checked' : ''}><span><strong>${t}</strong><br><span class="small muted">${s}</span></span></label>`;
@@ -712,7 +764,7 @@ async function openChooser(purpose, path) {
 
 async function cd(path) {
   try {
-    const data = await api('fs/list?path=' + encodeURIComponent(path));
+    const data = await api('fs/list?path=' + encodeURIComponent(path) + (ui.modal.purpose === 'zip' ? '&zip=1' : ''));
     if (ui.modal && ui.modal.type === 'dir') { ui.modal.data = data; ui.modal.path = data.path; }
   } catch (err) { toast(err.message); }
   render();
@@ -721,6 +773,36 @@ async function cd(path) {
 // ---------- acciones ----------
 
 const actions = {
+  skipPack() { ui.skipPack = true; render(); },
+  pack(el) { ui.modal = { type: 'pack', path: el.dataset.path }; render(); },
+  async installPack() {
+    const m = ui.modal;
+    ui.installing = true;
+    render();
+    try {
+      await api('tools/install', { path: m.path });
+      ui.modal = { type: 'ready' };
+    } catch (err) {
+      m.error = err.message;
+    } finally {
+      ui.installing = false;
+      await refresh();
+      render();
+    }
+  },
+  review() {
+    ui.view = 'bitacora';
+    delete $('#view').dataset.side;
+    render();
+    $('.ask')?.scrollIntoView({ block: 'center' });
+  },
+  side(el) { $('#view').dataset.side = el.dataset.side; },
+  idea(el) {
+    const box = $('#composer');
+    box.setRangeText((box.value ? '\n' : '') + ideas[el.dataset.i][2], box.value.length, box.value.length, 'end');
+    box.focus();
+    grow(box);
+  },
   view(el) { ui.view = el.dataset.view; if (ui.view === 'memoria') ui.shown = ''; render(); },
   home() { if (S.project) { if (S.running) { toast('Hay un encargo en curso. Detenlo o espera a que termine.'); return; } act('project/close').then(() => { ui.view = 'inicio'; render(); }); } else { ui.view = 'inicio'; render(); } },
   stop() { act('stop'); },
@@ -808,6 +890,7 @@ function sendEncargo() {
 }
 
 document.addEventListener('click', (ev) => {
+  if (ui.installing) return;
   if (ev.target.id === 'modal' && ui.modal && !ui.restarting) { ui.modal = null; render(); return; }
   const el = ev.target.closest('[data-a]');
   if (!el || el.disabled) return;
@@ -833,6 +916,7 @@ document.addEventListener('change', (ev) => {
   else if (f === 'dirpath') cd(el.value);
 });
 document.addEventListener('keydown', (ev) => {
+  if (ui.installing) { ev.preventDefault(); return; }
   const el = ev.target;
   const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
   if (el.id === 'composer' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); sendEncargo(); return; }
@@ -845,7 +929,10 @@ document.addEventListener('keydown', (ev) => {
     if (S && S.running && !typing) act('stop');
     return;
   }
-  if (ev.key === 'Enter' && !typing && !ui.modal && S && S.pending && el.tagName !== 'BUTTON') { ev.preventDefault(); act('permission', { id: S.pending.id, decision: 'una' }); }
+  if (ev.key === 'Enter' && !ev.repeat && !ui.modal && S?.pending && el === document.body && $('.ask')?.offsetHeight) {
+    ev.preventDefault();
+    act('permission', { id: S.pending.id, decision: 'una' });
+  }
 });
 
 // Relojes: se actualizan cada segundo sin volver a dibujar la pantalla.

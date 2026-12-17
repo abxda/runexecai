@@ -80,7 +80,9 @@ func FindRuntimeDir(appDir, configured string) string {
 	candidates = append(candidates, filepath.Join(appDir, "runtime"), filepath.Join(filepath.Dir(appDir), "runtime"))
 	for _, dir := range candidates {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
-			return dir
+			if _, err := os.Lstat(filepath.Join(dir, incompletePack)); os.IsNotExist(err) {
+				return dir
+			}
 		}
 	}
 	return ""
@@ -89,7 +91,11 @@ func FindRuntimeDir(appDir, configured string) string {
 // DetectInventory finds each tool, in the portable runtime or else on the
 // system, and asks it for its version.
 func DetectInventory(appDir, configured string) Inventory {
-	inv := Inventory{RuntimeDir: FindRuntimeDir(appDir, configured), Checked: time.Now(), Python: []string{}, R: []string{}, PathDirs: []string{}}
+	return detectTools(FindRuntimeDir(appDir, configured))
+}
+
+func detectTools(dir string) Inventory {
+	inv := Inventory{RuntimeDir: dir, Checked: time.Now(), Python: []string{}, R: []string{}, PathDirs: []string{}}
 	// Python's and Go's own Scripts/bin folders hold tools their packages add.
 	extra := map[string][]string{"python": {"Scripts"}}
 	for _, spec := range toolSpecs() {
