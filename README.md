@@ -2,7 +2,11 @@
 <h1 align="center">RunExecAi</h1>
 <p align="center">Dirige a un agente de IA que trabaja sobre una carpeta.<br>Tú encargas, él hace, y tú ves qué hizo, qué le permitiste y cuánto llevas gastado.</p>
 
-![Bitácora de RunExecAi](docs/img/bitacora.png)
+[Descargar la mochila 6.0 para Windows x64](https://github.com/abxda/runexecai/releases/download/v0.3.1/Mochila-Windows-x64-6.0-sin-VC.zip) · [Cómo instalarla](#mochila-60-para-windows-x64)
+
+![RunExecAi crea un resumen mensual en Excel y conserva el libro original](docs/img/bitacora.png)
+
+*Ejemplo de la rama principal con datos de prueba y un modelo simulado. La versión publicada 0.3.1 admite la mochila 6.0. La franja de estado, las habilidades, las conexiones y el aislamiento de archivos de Windows que aparecen en estas capturas corresponden a la versión en desarrollo.*
 
 RunExecAi es un programa portable para Windows y Linux. Se parece a un entorno de desarrollo en que trabaja sobre una carpeta de proyecto, pero **no edita código**: el trabajo lo hace un agente, y la pantalla está hecha para que una persona lo dirija y lo vigile. Funciona con cualquier modelo que hable el protocolo de OpenAI (vLLM, Ollama, LM Studio…), incluido uno que corra dentro de tu red.
 
@@ -59,23 +63,36 @@ El agente trabaja **dentro de la carpeta del proyecto**. Salir de ella requiere 
 
 ## Herramientas portables
 
-### Mochila para Windows x64
+### Mochila 6.0 para Windows x64
 
-La mochila es un ZIP independiente del programa. Si no hay herramientas portables configuradas, al abrir RunExecAi pulsa **Elegir ZIP…** (también en **Ajustes → Mochila de desarrollo**). Busca la carpeta donde guardaste el ZIP, selecciónalo y confirma **Mover y configurar**. Si eliges **Ahora no**, puedes seguir con las herramientas del equipo.
+[Descargar el ZIP de la mochila 6.0](https://github.com/abxda/runexecai/releases/download/v0.3.1/Mochila-Windows-x64-6.0-sin-VC.zip) (1,15 GB) · [Comprobar la descarga con SHA-256](https://github.com/abxda/runexecai/releases/download/v0.3.1/SHA256SUMS-Mochila-6.0.txt)
 
-Usa solo una mochila de confianza: el programa ejecuta las cinco herramientas para comprobarlas. Para la versión 5.0 reserva 5 GB libres. RunExecAi copia el ZIP junto al ejecutable, extrae `runtime` y solo retira el original tras comprobar la instalación. Si el ZIP ya está junto al ejecutable, lo usa allí. No reemplaza otra carpeta `runtime` ni otro ZIP del mismo nombre.
+La mochila es opcional. Incluye Python 3.13.15 con pandas, NumPy, openpyxl y Matplotlib, además de R 4.6.1, Go 1.26.5, Git 2.55.0 y GCC 16.2.0. La novedad de la 6.0 es que Python puede arrancar con el aislamiento de archivos de Windows. La protección la aplica el motor cuando está disponible y activada. Instalar la mochila por sí sola no activa el aislamiento.
+
+1. Reserva 5 GB libres y descarga la mochila. **Deja el ZIP sin descomprimir.**
+2. Abre RunExecAi 0.3.1 o posterior. Pulsa **Elegir ZIP…** al inicio o en **Ajustes → Mochila de desarrollo**.
+3. Selecciona el ZIP y confirma **Mover y configurar**. El programa comprueba las cinco herramientas antes de retirar el ZIP de su ubicación inicial.
+
+**Si ya tienes la 5.0**, descomprime el programa en una carpeta nueva e instala allí la 6.0. Así puedes conservar la copia anterior. El instalador no sobrescribe otra carpeta `runtime` ni otro ZIP del mismo nombre.
+
+**Pruebas en Windows.** Se comprobó la instalación en 0.3.1. Con el motor en desarrollo se probaron Excel, gráficos y la denegación de escrituras externas. En este equipo, R imprimió el resultado y falló al cerrar después de cargar ggplot2 o dplyr. Git sigue teniendo limitaciones dentro del aislamiento. Usa solo mochilas de confianza.
 
 **Visual C++ en Windows.** Para la variante sin bibliotecas de Microsoft usa una versión de RunExecAi con comprobación de Visual C++ (posterior a 0.3.0). Si falta este componente, pulsa **Descargar de Microsoft**, abre el instalador, comprueba que el editor sea Microsoft Corporation y sigue sus instrucciones. Vuelve al asistente y pulsa **Ya lo instalé · Comprobar**. No se mueve el ZIP hasta que el equipo esté preparado. En una red sin internet, trae el [instalador oficial x64](https://aka.ms/vc14/vc_redist.x64.exe) desde otro equipo. Windows puede solicitar permisos de administrador.
 
 Las herramientas se ejecutan en Windows sin modificar el `PATH` del sistema. La mochila no incluye un modelo: los encargos siguen yendo al servidor de IA configurado. El ZIP no incluye los redistribuibles de Microsoft. Al instalar, RunExecAi crea copias locales de las bibliotecas del propio equipo con los nombres y rutas que necesitan NumPy, pandas, PyArrow y scikit-learn. No redistribuyas la carpeta extraída: usa el ZIP original y comprueba los requisitos en cada equipo.
 
-Para reconstruir el ZIP desde un laboratorio Windows ya preparado, usa Python 3.13 y un nombre de salida nuevo:
+<details>
+<summary>Fuentes, licencias y preparación de la mochila</summary>
+
+[Fuentes de CPython y modificación de la 6.0](https://github.com/abxda/runexecai/releases/download/v0.3.1/Fuentes-6.0-CPython.zip). El resto de componentes comparte los siete archivos de fuentes de la [mochila 5.0](https://github.com/abxda/runexecai/releases/tag/v0.3.1). Los avisos de licencia están en `runtime/avisos-licencias` y `runtime/python`.
+
+El script `scripts/mochila6.py` comprueba la huella del ZIP original de la 5.0 sin VC. Usa el artefacto `python-windows` descomprimido en una carpeta llamada `adapter`. Conserva el ZIP original y crea otro con el intérprete adaptado.
 
 ```powershell
-& C:\00_test_zero\runtime\python\python.exe scripts\mochila.py C:\00_test_zero\runtime ..\Mochila-Windows-x64-5.0.zip
+python scripts/mochila6.py Mochila-Windows-x64-5.0-sin-VC.zip adapter Mochila-Windows-x64-6.0-sin-VC.zip
 ```
 
-El empaquetador omite cachés, símbolos de depuración, bibliotecas de Visual C++ y las dos de inicio de sesión de Microsoft que no se pueden redistribuir (`msalruntime.dll` y `Microsoft.Identity.Client.NativeInterop.dll`), y genera lanzadores relativos para Python. Con `--avisos <carpeta>` añade avisos de licencia en `runtime/avisos-licencias`. Para probar los cinco programas con el entorno del agente, asigna a `RUNEXECAI_TEST_BACKPACK` la ruta absoluta de una copia de prueba ya equipada y ejecuta `go test -count=1 -v -run TestWindowsBackpack ./internal/core`.
+</details>
 
 ### Trabajar con Excel en Windows
 
@@ -163,11 +180,15 @@ En **Habilidades** puedes guardar una instrucción corta. Empieza pausada. Al ac
 
 **Habilidades automáticas** empieza apagado. Tras un minuto sin encargos, examina textos y tipos de pasos de los proyectos recientes. No usa las respuestas de las herramientas. Elimina datos reconocibles, pero puede quedar información sensible. En modo local compara en el equipo y envía ejemplos limpios al servidor del modelo para redactar la propuesta. En modo de red también envía los extractos para compararlos. Para el modo local hace falta instalar por separado el servidor y los pesos descritos en [el diseño](docs/diseno/plan.md). Revisa cada propuesta antes de activarla.
 
+![Biblioteca de habilidades](docs/img/habilidades.png)
+
 ### Conexiones
 
 En **Ajustes → Conexiones (MCP)** registra un programa de confianza o una dirección HTTPS y las acciones que ofrece. Se guarda apagada. Elige las acciones y enciéndela para la sesión. El programa puede arrancar y consultar el catálogo en cada encargo. Cada llamada requiere tu permiso, también en Automático. Revisa el destino y los datos antes de permitirla. El texto de respuesta procede de otra aplicación. Deshacer un encargo no revierte acciones en otros servicios.
 
-![Permiso de una conexión local](docs/img/permiso-conexion.png)
+| Antes de enviar | Durante la consulta |
+|---|---|
+| ![Permiso de una conexión local](docs/img/permiso-conexion.png) | ![Conexión en uso](docs/img/conexion.png) |
 
 
 Para incluir el intérprete compatible en una compilación local, define `PYTHON_ADAPTER` con la ruta al artefacto `python-windows` descomprimido del flujo de compilación. [Detalles de la compilación y pruebas de Excel](docs/diseno/python-windows.md).
