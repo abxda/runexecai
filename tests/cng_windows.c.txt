@@ -1,0 +1,42 @@
+// Diagnostic only. Does not change permissions or write to the device.
+// gcc -x c cng_windows.c.txt -o cngcheck.exe -ladvapi32
+#include <windows.h>
+#include <aclapi.h>
+#include <sddl.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    DWORD rights[] = {READ_CONTROL, WRITE_DAC, GENERIC_READ, GENERIC_READ | GENERIC_WRITE};
+    for (unsigned i = 0; i < sizeof(rights)/sizeof(rights[0]); i++) {
+        HANDLE f = CreateFileW(L"\\\\?\\GLOBALROOT\\Device\\CNG", rights[i],
+            FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+        if (f == INVALID_HANDLE_VALUE) {
+            printf("%lx: error %lu\n", rights[i], GetLastError());
+            continue;
+        }
+        printf("%lx: allowed\n", rights[i]);
+        if (rights[i] == READ_CONTROL) {
+            PSECURITY_DESCRIPTOR sd = NULL;
+            LPSTR acl = NULL;
+            DWORD e = GetSecurityInfo(f, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION,
+                                      NULL, NULL, NULL, NULL, &sd);
+            if (!e && ConvertSecurityDescriptorToStringSecurityDescriptorA(
+                    sd, 1, DACL_SECURITY_INFORMATION, &acl, NULL)) {
+                puts(acl);
+                LocalFree(acl);
+            }
+            if (sd) LocalFree(sd);
+        }
+        CloseHandle(f);
+    }
+    HMODULE lib = LoadLibraryExW(L"bcryptprimitives.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    typedef BOOL (WINAPI *Generator)(PBYTE, SIZE_T);
+    Generator fn = lib ? (Generator)(void*)GetProcAddress(lib, "ProcessPrng") : NULL;
+    unsigned char a[64], b[64];
+    int ok = fn && fn(a, 64) && fn(b, 64) && memcmp(a, b, 64) != 0;
+    printf("ProcessPrng available: %d\n", ok);
+    HMODULE bcrypt = LoadLibraryExW(L"bcrypt.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    printf("bcrypt.dll error: %lu\n", bcrypt ? 0UL : GetLastError());
+    return !ok;
+}
