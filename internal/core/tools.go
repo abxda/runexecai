@@ -278,6 +278,27 @@ func AgentEnv(inv Inventory, dataDir string) []string {
 			front = append(front, dir)
 		}
 	}
+	// Use only the matching Windows x64 runtime. Its standard library and
+	// installed packages stay in the user's original portable directory.
+	if runtime.GOOS == "windows" && runtime.GOARCH == "amd64" {
+		helper := filepath.Join(filepath.Dir(dataDir), "engine", "python-3.13.15")
+		for _, tool := range inv.Tools {
+			if tool.ID != "python" || !tool.Ready || tool.Origin != "portable" || tool.Version != "3.13.15" {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(helper, "python313.dll")); err != nil {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(helper, "python.exe")); err != nil {
+				continue
+			}
+			front = append([]string{helper}, front...)
+			env = setEnv(env, "PYTHONHOME", filepath.Dir(tool.Path))
+			env = setEnv(env, "PYTHONNOUSERSITE", "1")
+			env = setEnv(env, "PYTHONDONTWRITEBYTECODE", "1")
+			break
+		}
+	}
 	all := append(front, pathValue)
 	all = append(all, back...)
 	env = append(env,

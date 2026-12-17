@@ -24,7 +24,10 @@ import urllib.request
 parser = argparse.ArgumentParser()
 parser.add_argument("--app", required=True)
 parser.add_argument("--work", required=True)
+parser.add_argument("--excel", action="store_true")
 parser.add_argument("--portable-python", action="store_true")
+parser.add_argument("--analysis",action="store_true")
+parser.add_argument("--features", action="store_true")
 parser.add_argument("--update-to", default="")
 parser.add_argument("--expect-isolation", choices=["si", "no", "da-igual"], default="da-igual")
 args = parser.parse_args()
@@ -53,6 +56,11 @@ class App:
     def __init__(self):
         if os.path.exists(LOCK):
             os.remove(LOCK)
+        config = os.path.join(APP,"data","runexecai.json")
+        if not args.update_to and not os.path.exists(config):
+            os.makedirs(os.path.dirname(config),exist_ok=True)
+            with open(config,"x",encoding="utf-8") as out:
+                json.dump({"updateCheck":False},out)
         self.proc = subprocess.Popen([EXE, "--no-browser"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         deadline = time.time() + 30
         while not os.path.exists(LOCK):
@@ -111,7 +119,11 @@ class App:
         raise SystemExit("el encargo no terminó a tiempo: " + json.dumps(self.state()["agent"]))
 
     def quit(self):
-        self.call("quit", {})
+        try:
+            self.call("quit", {})
+        except ConnectionResetError:
+            if self.proc.wait(timeout=5) != 0:
+                raise
         try:
             self.proc.wait(timeout=40)
         except subprocess.TimeoutExpired:
@@ -182,7 +194,7 @@ def main_test():
         print("herramientas:", {k: (v["version"], v["origin"]) for k, v in tools.items()})
         if args.portable_python:
             check("detecta el Python portable", tools["python"]["origin"] == "portable" and tools["python"]["ready"], tools["python"])
-        check("escribe INVENTARIO.md junto al programa", os.path.exists(os.path.join(APP, "INVENTARIO.md")))
+        check("escribe INVENTARIO.md en data", os.path.exists(os.path.join(APP, "data", "INVENTARIO.md")))
 
         isolation = state["isolation"]
         for _ in range(400):
@@ -233,6 +245,7 @@ def main_test():
         check("pasa a automático", level.get("ok") and app.state()["level"] == "auto", level)
         state, encargo, asked = app.run("PRUEBA-FUERA: intenta escribir fuera.", decide=lambda p: "rechazar")
         check("aun en automático pregunta si el comando sale del proyecto", len(asked) >= 1 and asked[0].get("outside"), asked)
+        check("un comando rechazado no se registra como ejecutado", not any(s.get("ejecucion") for s in encargo["steps"]))
         check("al rechazarlo no se escribe nada fuera", not os.path.exists(os.path.join(WORK, "fuera-rx.txt")))
 
         state, encargo, asked = app.run("PRUEBA-ESCRIBE-FUERA: intenta crear un archivo fuera.", decide=lambda p: "una")
@@ -245,6 +258,7 @@ def main_test():
             check("el aislamiento detiene una escritura fuera que el texto del comando no delata", not os.path.exists(hidden), encargo["result"])
             state, encargo, asked = app.run("PRUEBA-ESCALAR: pide salir del aislamiento.")
             check("aun en automático pregunta si el comando pide salir del aislamiento", len(asked) == 1 and asked[0].get("escalation") == "fuera", asked)
+            check("el historial guarda la salida real del aislamiento", any(s.get("ejecucion") == "fuera" for s in encargo["steps"]))
             check("y al aprobarlo, corre", "escalado-rx" in encargo["result"], encargo["result"])
         else:
             print("info  sin aislamiento, ese comando %s fuera del proyecto (límite conocido, lo cubre el aislamiento donde funciona)" % ("SÍ escribió" if os.path.exists(hidden) else "no escribió"))
@@ -257,11 +271,23 @@ def main_test():
         if args.portable_python:
             runtime = os.path.join(APP, "runtime").lower()
             line = [l for l in encargo["result"].splitlines() if "ejecutable=" in l]
-            check("el Python que corre es el portable", bool(line) and runtime in line[0].lower().replace("/", os.sep), encargo["result"])
+            helper = os.path.join(APP, "engine", "python-3.13.15", "python.exe").lower()
+            result = encargo["result"].lower().replace("/", os.sep)
+            if os.path.isfile(helper):
+                check("usa el intérprete compatible y las bibliotecas portables",
+                      "ejecutable=" + helper in result and "biblioteca=" + os.path.join(runtime, "python") in result, result)
+            else:
+                check("el Python que corre es el portable", bool(line) and runtime in line[0].lower().replace("/", os.sep), encargo["result"])
 
         plan = app.call("undo", {"N": 1})
         check("deshacer devuelve la carpeta a como estaba", "error" not in plan and not os.path.exists(target), plan)
         check("lo deshecho queda en la papelera del proyecto", os.path.isdir(os.path.join(root, ".runexecai", "papelera")))
+
+        if args.excel:
+            state, encargo, asked = app.run("PRUEBA-EXCEL: crea un libro y lee sus valores.")
+            check("crea y vuelve a leer Excel dentro del aislamiento",
+                  isolated and "total= 42" in encargo["result"] and os.path.isfile(os.path.join(root, "prueba.xlsx")), encargo["result"])
+            check("limpia la carpeta temporal vacía", not any(n.startswith(".rx-temp-") for n in os.listdir(root)))
 
         check("cierra la sesión y abre otra", app.call("session/new", {}).get("ok"))
         title = ""
@@ -288,7 +314,76 @@ def main_test():
     check("libera el puerto y borra su candado", not os.path.exists(LOCK))
 
 
-if args.update_to:
+def feature_test():
+    port = free_port()
+    model = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), "fake_model.py"), str(port)])
+    time.sleep(1)
+    app = App()
+    try:
+        assert app.call("model/test", {"URL": "127.0.0.1:%d" % port, "Save": True})["ok"]
+        if args.analysis:
+            assert app.call("project/create", {"parent": WORK, "name": "Recibos"})["ok"]
+            for i in range(4):
+                if i == 2:
+                    assert app.call("session/new", {})["ok"]
+                app.run("Ordenar recibos para a@example.org en 127.0.0.1 con clave=privada")
+            assert not app.state()["analisis"]["activo"]
+            assert app.call("settings",{"habilidadesAutomaticas":"red"})["ok"]
+            start = time.monotonic()
+            while time.monotonic()-start < 85:
+                state = app.state()
+                if state["analisis"].get("actividad"):
+                    break
+                time.sleep(.5)
+            check("espera un minuto completo", time.monotonic()-start >= 59.5)
+            proposals = state.get("habilidades") or []
+            check("propone una habilidad sin activarla",len(proposals)==1 and proposals[0]["estado"]=="Propuestas",state["analisis"])
+            check("registra el costo",state["analisis"]["tokens"] > 0)
+            with open(os.path.join(APP, "data", "habilidades", "indice", "episodios.jsonl"),encoding="utf-8") as f:
+                stored = f.read()
+                check("no guarda correo, IP ni clave",all(x not in stored for x in ["example.org","127.0.0.1","privada"]))
+            return
+        previous = 0
+        for count in (0, 3, 20):
+            assert app.call("project/create", {"parent": WORK, "name": "Caso%02d" % count})["ok"]
+            for i in range(previous, count):
+                name = "ordenar-%02d" % i
+                assert app.call("habilidad", {"action": "crear", "name": name, "description": "Ordenar recibos por mes", "body": "Primero revisa las fechas."})["ok"]
+                assert app.call("habilidad", {"action": "activar", "name": name})["ok"]
+            previous = count
+            state, job, asked = app.run("Ordenar recibos")
+            print(count, "activas, tokens de entrada simulados", state["session"]["sent"], flush=True)
+            check("ningún uso sin llamada", not job["steps"])
+        state, job, asked = app.run("PRUEBA-HABILIDAD")
+        check("consulta confirmada", any(s.get("habilidad") == "ordenar-00" and "revisa las fechas" in s.get("output", "") for s in job["steps"]), job)
+        assert app.call("habilidad", {"action":"pausar", "name":"ordenar-00"})["ok"]
+        check("rechaza enlaces", "error" in app.call("habilidad", {"action":"crear","name":"insegura","description":"Prueba","body":"Visita https://example.org"}))
+        server = os.path.join(APP,"fake_mcp.exe" if sys.platform == "win32" else "fake_mcp")
+        subprocess.run(["go","build","-o",server,"./tests/fake_mcp"], check=True)
+        outside = os.path.join(WORK, "prueba-local.txt")
+        c = {"nombre":"prueba", "direccion":server, "argumentos":[outside], "acciones":[{"nombre":"echo","etiqueta":"Repetir texto"}]}
+        assert app.call("conexion", dict(c,operacion="crear"))["ok"]
+        assert not app.state()["conexiones"][0].get("encendidas")
+        assert app.call("conexion", {"nombre":"prueba","operacion":"encender","encendidas":["echo"]})["ok"]
+        app.call("autonomy", {"level":"auto","until":"sesion"})
+        state,job,asked=app.run("PRUEBA-CONEXION",decide=lambda p:"rechazar")
+        check("consulta permiso incluso en automático",len(asked)==1 and asked[0]["kind"]=="conexion" and json.loads(asked[0]["preview"])=={"text":"saludo"},[asked,job])
+        check("un rechazo no cuenta como uso",not os.path.exists(outside) and not any(s.get("conexion") for s in job["steps"]))
+        state,job,asked=app.run("PRUEBA-CONEXION")
+        check("mide las acciones registradas", state["conexiones"][0].get("tokens",0)>0, state["conexiones"][0])
+        print("Servidor local:",job["result"][:180])
+        check("conexión autorizada",len(asked)==1 and "ECO saludo" in job["result"] and any(s.get("conexion")=="prueba" for s in job["steps"]),job)
+        assert app.call("conexion",{"nombre":"prueba","operacion":"apagar"})["ok"]
+    finally:
+        try:
+            app.quit()
+        finally:
+            model.kill()
+
+
+if args.features or args.analysis:
+    feature_test()
+elif args.update_to:
     update_test(args.update_to)
 else:
     main_test()

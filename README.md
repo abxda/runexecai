@@ -44,7 +44,7 @@ El agente trabaja **dentro de la carpeta del proyecto**. Salir de ella requiere 
 | | |
 |---|---|
 | Escribir archivos | Las herramientas de archivos del motor no escriben fuera del proyecto (ni de las carpetas que añadas en Ajustes), ni siquiera con permiso. |
-| Aislamiento del sistema | Al abrir, RunExecAi comprueba con una prueba real si el aislamiento de Zero funciona en ese equipo (un comando escribe dentro y debe funcionar; otro intenta escribir fuera y debe quedar bloqueado). Si pasa, lo activa: los comandos no pueden escribir fuera del proyecto ni usar la red, hagan lo que hagan, y salir del aislamiento es un permiso aparte que siempre se pregunta. Si no pasa, lo dice en pantalla con el motivo. |
+| Aislamiento del sistema | Al abrir, un programa de prueba intenta crear un archivo dentro de su carpeta y otro fuera. Para dar por buena la protección debe poder escribir dentro y recibir una denegación fuera. También intenta conectarse a un servicio de prueba en este equipo. «Solo archivos» significa que debes contar con que los comandos pueden usar la red. Salir del aislamiento requiere permiso aparte. |
 | Ejecutar comandos | Cada comando te pide permiso, salvo que el nivel de autonomía o una regla de la sesión lo cubran. Si el comando nombra una ruta de fuera del proyecto (`..`, `C:\…`, `~`, `$HOME`…), pregunta siempre, también en automático. |
 | Niveles | «Pregúntame todo», «Pregunta antes de ejecutar» y «Automático». El automático se confirma, dura un encargo o una sesión y vuelve solo al nivel anterior. |
 | Internet | El motor no tiene herramientas de red de fábrica. La búsqueda web se enciende a mano, dura una sesión y cada consulta te pide permiso mostrando el texto que saldría. |
@@ -54,7 +54,8 @@ El agente trabaja **dentro de la carpeta del proyecto**. Salir de ella requiere 
 **Dónde está el límite.** La cabecera dice siempre en cuál de los dos casos estás:
 
 - **Comandos aislados.** El sistema operativo impide que un comando escriba fuera del proyecto o use la red. Es el caso de Linux cuando el sistema permite a `bubblewrap` crear espacios de nombres.
-- **Sin aislamiento.** Un comando que apruebas corre con tu cuenta: RunExecAi decide si se ejecuta, pero no puede vigilar lo que ese programa haga por dentro, y la detección de rutas de fuera es una lectura del texto del comando, no una barrera. Hoy es el caso de Windows: con el aislamiento de Zero 0.14 encendido no llega a ejecutarse ningún comando (pasa igual en el Zero original; lo comprueban las pruebas de este repositorio y las del motor). Que funcione en Windows es el trabajo pendiente más importante.
+- **Sin aislamiento.** Un comando aprobado tiene los permisos de tu cuenta. RunExecAi pregunta si el texto menciona una ruta de fuera, pero no puede controlar lo que haga el programa por dentro.
+- **Windows en pruebas.** Con aislamiento se usa cmd. En el equipo de prueba la escritura de fuera quedó bloqueada y la conexión local funcionó. No se probaron los filtros de red con administrador. R y Python devolvieron 42. Git de la mochila sigue fallando con la restricción. La prueba de conexión local no certifica todos los destinos ni protocolos.
 
 ## Herramientas portables
 
@@ -75,6 +76,18 @@ Para reconstruir el ZIP desde un laboratorio Windows ya preparado, usa Python 3.
 ```
 
 El empaquetador omite cachés, símbolos de depuración, bibliotecas de Visual C++ y las dos de inicio de sesión de Microsoft que no se pueden redistribuir (`msalruntime.dll` y `Microsoft.Identity.Client.NativeInterop.dll`), y genera lanzadores relativos para Python. Con `--avisos <carpeta>` añade avisos de licencia en `runtime/avisos-licencias`. Para probar los cinco programas con el entorno del agente, asigna a `RUNEXECAI_TEST_BACKPACK` la ruta absoluta de una copia de prueba ya equipada y ejecuta `go test -count=1 -v -run TestWindowsBackpack ./internal/core`.
+
+### Trabajar con Excel en Windows
+
+Con la mochila de Python 3.13.15 de 64 bits y openpyxl, puedes pedir «Lee las ventas, agrúpalas por mes y guarda el resultado en un libro nuevo llamado Resumen.xlsx. Conserva el original». El paquete de Windows preparado por GitHub incluye un intérprete compatible con el aislamiento. Utiliza las bibliotecas de la mochila sin reemplazar sus archivos. El intérprete por sí solo no incluye la mochila ni sus bibliotecas.
+
+Comprueba en Permisos que el aislamiento de archivos esté activo. Cada comando crea una carpeta temporal propia dentro del proyecto. Al terminar quita la carpeta si queda vacía. Si el programa deja archivos, podrás verlos en una carpeta cuyo nombre empieza por `.rx-temp-`. Otras versiones de Python no se sustituyen automáticamente.
+
+### Elegir el acceso a archivos y a internet
+
+Pulsa el escudo para ver las opciones que se han comprobado en tu equipo. Con «Solo archivos» los comandos pueden usar la red. «Sin aislamiento» permite que un comando aprobado actúe con los permisos de tu cuenta. Al elegirlo verás una advertencia. El cambio se aplica al siguiente encargo. La búsqueda web del agente se enciende por separado. Desactivarla por sí sola no corta el acceso a internet de otros programas.
+
+Para añadir una biblioteca, pide que se guarde en una carpeta nueva del proyecto y que se compruebe con otro encargo. Una biblioteca puede ejecutar programas. Usa solo fuentes de confianza.
 
 ### Usar una carpeta sin comprimir
 
@@ -139,3 +152,22 @@ Windows x64 y Linux x64. macOS no tiene paquete todavía; el código no tiene na
 ## Licencia
 
 [Apache 2.0](LICENSE). El motor incluido en los paquetes es Zero, bajo licencia MIT ([texto](third_party/zero/LICENSE)); ver [NOTICE](NOTICE). RunExecAi no está afiliado al proyecto Zero.
+
+## Pruebas de 0.4.0
+
+La franja superior separa lo que está disponible de lo que el agente usa. Al pulsar el escudo puedes revisar la prueba de escritura y cambiar la protección para el próximo encargo. En la bitácora, pulsa un contador para ver solo esos pasos. Un permiso rechazado no cuenta como ejecución.
+
+### Habilidades
+
+En **Habilidades** puedes guardar una instrucción corta. Empieza pausada. Al activarla podrá consultarse en tus proyectos, sin permisos nuevos. Se guardan en `data/habilidades`. Se eligen hasta tres según las palabras de tu encargo. El texto completo se entrega al consultarlo. Los ejemplos y las cifras de uso quedan en el equipo.
+
+**Habilidades automáticas** empieza apagado. Tras un minuto sin encargos, examina textos y tipos de pasos de los proyectos recientes. No usa las respuestas de las herramientas. Elimina datos reconocibles, pero puede quedar información sensible. En modo local compara en el equipo y envía ejemplos limpios al servidor del modelo para redactar la propuesta. En modo de red también envía los extractos para compararlos. Para el modo local hace falta instalar por separado el servidor y los pesos descritos en [el diseño](docs/diseno/plan.md). Revisa cada propuesta antes de activarla.
+
+### Conexiones
+
+En **Ajustes → Conexiones (MCP)** registra un programa de confianza o una dirección HTTPS y las acciones que ofrece. Se guarda apagada. Elige las acciones y enciéndela para la sesión. El programa puede arrancar y consultar el catálogo en cada encargo. Cada llamada requiere tu permiso, también en Automático. Revisa el destino y los datos antes de permitirla. El texto de respuesta procede de otra aplicación. Deshacer un encargo no revierte acciones en otros servicios.
+
+![Permiso de una conexión local](docs/img/permiso-conexion.png)
+
+
+Para incluir el intérprete compatible en una compilación local, define `PYTHON_ADAPTER` con la ruta al artefacto `python-windows` descomprimido del flujo de compilación. [Detalles de la compilación y pruebas de Excel](docs/diseno/python-windows.md).

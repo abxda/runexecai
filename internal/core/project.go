@@ -31,6 +31,11 @@ var skippedDirs = map[string]bool{
 
 // Step is one thing the agent did inside an encargo.
 type Step struct {
+	Execution  string `json:"ejecucion,omitempty"`
+	Skill      string `json:"habilidad,omitempty"`
+	Connection string `json:"conexion,omitempty"`
+	Remote     bool   `json:"deRed,omitempty"`
+
 	ID      string `json:"id"`
 	Kind    string `json:"kind"` // leer, escribir, cambiar, ejecutar, permiso, otro
 	Tool    string `json:"tool"`

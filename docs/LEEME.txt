@@ -60,12 +60,17 @@ LO QUE CONVIENE SABER
   - El agente trabaja dentro de la carpeta del proyecto. Sus herramientas de
     archivos no escriben fuera de ella (ni de las que añadas en Ajustes), y
     cada comando te pide permiso.
-  - Al abrir, RunExecAi comprueba si el aislamiento del sistema funciona en tu
-    equipo. La cabecera lo dice: "Comandos aislados" (un comando no puede
-    escribir fuera del proyecto ni usar la red) o "Sin aislamiento" (un
-    comando que apruebes corre con tu cuenta; RunExecAi te vuelve a preguntar
-    si nombra una ruta de fuera, pero no puede vigilar lo que haga por
-    dentro). En Windows, hoy, es "Sin aislamiento".
+  - Al abrir, RunExecAi prueba la escritura dentro y fuera de una carpeta
+    y una conexión local. Con «Solo archivos» cuenta con que un comando
+    puede usar la red. Sin aislamiento puede escribir con los permisos
+    de tu cuenta. En las pruebas de Windows con aislamiento, R devolvió 42.
+    Git sigue fallando con aislamiento. Consulta el resultado en Permisos.
+
+  - Para Excel usa la mochila con Python 3.13.15 de 64 bits y openpyxl.
+    El intérprete compatible usa las bibliotecas de esa mochila. Prueba
+    «Lee las ventas y guarda los totales por mes en un Excel nuevo.
+    Conserva el archivo original». Si un comando deja archivos temporales,
+    verás una carpeta cuyo nombre empieza por .rx-temp-.
   - Lo que encargas y lo que el agente lee viaja al servidor del modelo que
     configures. Si está en tu red, no sale de ella.
   - La búsqueda web viene apagada. Si la enciendes (solo dura la sesión), cada
@@ -74,3 +79,17 @@ LO QUE CONVIENE SABER
     nada tuyo. Se apaga en Ajustes > Actualizaciones.
 
 Licencia Apache 2.0. Código y versiones: https://github.com/abxda/runexecai
+
+HABILIDADES Y CONEXIONES EN PRUEBAS
+
+  En Habilidades puedes guardar instrucciones para tareas repetidas. Empiezan
+  pausadas. Al activarlas, la IA puede leerlas sin recibir permisos nuevos.
+
+  Las propuestas automáticas vienen apagadas. Si las enciendes, se revisan
+  encargos de proyectos recientes. Incluso con la comparación local se envían
+  ejemplos limpios al servidor del modelo para redactar una propuesta.
+
+  En Ajustes puedes guardar conexiones. Elige solo programas de confianza.
+  Al encender una conexión se puede iniciar el programa o contactar al servicio
+  para consultar sus acciones. Cada uso te pedirá permiso. Deshacer archivos
+  no anula una acción realizada en un servicio externo.

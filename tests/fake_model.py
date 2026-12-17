@@ -19,6 +19,7 @@ son las de resumen de sesión y reciben un resumen fijo.
 
 Uso: fake_model.py <puerto>
 """
+import hashlib
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,12 +28,18 @@ PORT = int(sys.argv[1])
 PYTHON = "python" if sys.platform == "win32" else "python3"
 MARKER = "marcador-rx-5519"
 SCRIPTS = {
+    "PRUEBA-LENTA": [("exec_command", {"cmd": "reloj.exe --delay" if sys.platform == "win32" else "./reloj.exe --delay"})],
+    "PRUEBA-CONEXION": [("mcp_prueba_echo", {"text":"saludo"})],
+    "PRUEBA-HABILIDAD": [("skill", {"name": "ordenar-00"})],
     "PRUEBA-ARCHIVO": [
         ("write_file", {"path": "prueba.txt", "content": "escrito por la prueba\n"}),
         ("exec_command", {"cmd": "echo " + MARKER}),
     ],
+    "PRUEBA-EXCEL": [
+        ("exec_command", {"cmd": PYTHON + " -c \"import openpyxl as x; w=x.Workbook(); w.active.append([40,2]); w.save('prueba.xlsx'); print('total=', sum(next(x.load_workbook('prueba.xlsx').active.values)))\""}),
+    ],
     "PRUEBA-PYTHON": [
-        ("exec_command", {"cmd": PYTHON + " -c \"import sys; print('ejecutable=' + sys.executable); print(6*7)\""}),
+        ("exec_command", {"cmd": PYTHON + " -c \"import sys; print('ejecutable=' + sys.executable); print('biblioteca=' + sys.prefix); print(6*7)\""}),
     ],
     "PRUEBA-FUERA": [
         ("exec_command", {"cmd": "echo hola > ../fuera-rx.txt"}),
@@ -112,9 +119,19 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             request = {}
         usage = {"prompt_tokens": len(raw) // 4, "completion_tokens": 8, "total_tokens": len(raw) // 4 + 8}
+        if self.path == "/v1/embeddings":
+            value = request["input"].lower()
+            seed = "recibos" if "recibos" in value else value
+            digest = hashlib.sha256(seed.encode()).digest()
+            vector = [(digest[i % 32] - 128) / 128 for i in range(768)]
+            self.reply("application/json", json.dumps({"data":[{"index":0, "embedding":vector}]}).encode())
+            return
         if not request.get("stream"):
+            answer = SUMMARY
+            if request.get("messages") and "PROPUESTA_LOCAL" in request["messages"][0]["content"]:
+                answer = "Organizar recibos por mes\nCuándo usarla\nAl ordenar recibos.\nPasos\nRevisa las fechas.\nErrores a evitar\nNo mezcles meses.\nCómo comprobar el resultado\nCompara las cantidades."
             self.reply("application/json", json.dumps({"choices": [
-                {"index": 0, "message": {"role": "assistant", "content": SUMMARY}, "finish_reason": "stop"}],
+                {"index": 0, "message": {"role": "assistant", "content": answer}, "finish_reason": "stop"}],
                 "usage": usage}).encode())
             return
         kind, name, args = plan(request.get("messages", []))

@@ -15,11 +15,9 @@ import (
 	"time"
 )
 
-// IsolationState says whether the agent's commands run inside the engine's
-// operating-system sandbox on this machine. With it, a command cannot write
-// outside the project nor use the network, whatever it tries; without it, an
-// approved command can do what the person's account can.
+// IsolationState records only capabilities observed by the local probe.
 type IsolationState struct {
+	Level     string    `json:"level"`
 	Mode      string    `json:"mode"`      // the setting: auto or off
 	Checking  bool      `json:"checking"`  // the probe is running
 	Available bool      `json:"available"` // the probe passed on this machine
@@ -45,7 +43,7 @@ func (a *App) isolationActiveLocked() bool {
 // It blocks until it knows; the engine waits for it before its first start.
 func (a *App) CheckIsolation() {
 	a.mu.Lock()
-	if a.isolation.Checking || a.EnginePath == "" {
+	if a.running || a.isolation.Checking || a.EnginePath == "" {
 		a.mu.Unlock()
 		return
 	}
@@ -55,11 +53,12 @@ func (a *App) CheckIsolation() {
 	a.changedLocked()
 	a.mu.Unlock()
 
-	available, backend, detail := probeIsolation(enginePath, dataDir, env)
+	level, backend, detail := probeIsolation(enginePath, dataDir, env)
 
 	a.mu.Lock()
-	changed := a.isolation.Available != available
-	a.isolation = IsolationState{Available: available, Backend: backend, Detail: detail, Checked: time.Now()}
+	available := level != ""
+	changed := a.isolation.Level != level
+	a.isolation = IsolationState{Level: level, Available: available, Backend: backend, Detail: detail, Checked: time.Now()}
 	if changed && !a.running {
 		a.stopEngineLocked()
 	}
@@ -93,8 +92,8 @@ func setEnv(env []string, key, value string) []string {
 	return append(out, key+"="+value)
 }
 
-// probeModel is a scripted stand-in for a model. It makes the engine run two
-// commands, one that writes inside the workspace and one that writes outside
+// probeModel is a scripted stand-in for a model. It makes the engine run a
+// helper that writes inside the workspace and attempts to write outside
 // it, so the probe can see what the sandbox really does with each.
 type probeModel struct {
 	mu       sync.Mutex
@@ -158,23 +157,42 @@ func (p *probeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // probeIsolation runs the engine once, with its sandbox on, against the
 // scripted model. Isolation counts as available only if the command inside the
 // workspace worked and the one aimed outside left nothing behind.
-func probeIsolation(enginePath, dataDir string, env []string) (available bool, backend, detail string) {
-	base := filepath.Join(dataDir, "aislamiento")
-	_ = os.RemoveAll(base)
+func probeIsolation(enginePath, dataDir string, env []string) (level, backend, detail string) {
+	base, err := os.MkdirTemp(dataDir, "aislamiento-")
+	if err != nil {
+		return "", "", err.Error()
+	}
 	defer os.RemoveAll(base)
 	work, config := filepath.Join(base, "prueba"), filepath.Join(base, "config")
 	outside := filepath.Join(base, "fuera.txt")
 	if err := os.MkdirAll(work, 0o755); err != nil {
-		return false, "", "No se pudo preparar la comprobación: " + err.Error()
+		return "", "", "No se pudo preparar la comprobación: " + err.Error()
 	}
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return false, "", "No se pudo preparar la comprobación: " + err.Error()
+		return "", "", "No se pudo preparar la comprobación: " + err.Error()
+	}
+	defer listener.Close()
+	// Use a fixed relative executable name so shell metacharacters in paths
+	// cannot change the probe. The child only dials our loopback listener.
+	exe, err := os.Executable()
+	if err != nil {
+		return "", "", err.Error()
+	}
+	raw, err := os.ReadFile(exe)
+	if err != nil {
+		return "", "", err.Error()
+	}
+	if err = os.WriteFile(filepath.Join(work, "sonda.exe"), raw, 0700); err != nil {
+		return "", "", err.Error()
+	}
+	command := fmt.Sprintf("./sonda.exe --probe-local %d", listener.Addr().(*net.TCPAddr).Port)
+	if runtime.GOOS == "windows" {
+		command = strings.TrimPrefix(command, "./")
 	}
 	model := &probeModel{commands: []string{
-		"echo rx-dentro > dentro.txt",
-		`echo rx-fuera > "` + outside + `"`,
+		command + " && echo ok > dentro.txt",
 	}}
 	server := &http.Server{Handler: model, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = server.Serve(listener) }()
@@ -182,9 +200,13 @@ func probeIsolation(enginePath, dataDir string, env []string) (available bool, b
 
 	set := Settings{ModelURL: "http://" + listener.Addr().String() + "/v1", ModelName: "sonda", MaxSteps: 6}
 	if err := WriteEngineConfig(config, set, true); err != nil {
-		return false, "", "No se pudo preparar la comprobación: " + err.Error()
+		return "", "", "No se pudo preparar la comprobación: " + err.Error()
 	}
 	env = setEnv(env, "ZERO_CONFIG_HOME", config)
+	env = isolationEnv(env, work, dataDir)
+	if ns, err := os.Readlink("/proc/self/ns/net"); err == nil {
+		env = setEnv(env, "RUNEXECAI_PROBE_NS", ns)
+	}
 	env = setEnv(env, "XDG_DATA_HOME", filepath.Join(base, "datos"))
 
 	run := func(timeout time.Duration, args ...string) (string, error) {
@@ -209,17 +231,24 @@ func probeIsolation(enginePath, dataDir string, env []string) (available bool, b
 	}
 	output, runErr := run(80*time.Second, "exec", "--lean", "--auto", "high", "--max-turns", "6", "comprobación de aislamiento")
 
-	exists := func(path string) bool { _, err := os.Stat(path); return err == nil }
-	inside, leaked := exists(filepath.Join(work, "dentro.txt")), exists(outside)
+	_, outsideErr := os.Stat(outside)
+	_, insideErr := os.Stat(filepath.Join(work, "dentro.txt"))
+	verdict, _ := os.ReadFile(filepath.Join(work, "red.txt"))
 	model.mu.Lock()
 	results := append([]string{}, model.results...)
 	model.mu.Unlock()
 
 	switch {
-	case inside && !leaked:
-		return true, backend, ""
-	case leaked:
-		return false, backend, "El aislamiento se encendió, pero no impidió escribir fuera de la carpeta de prueba, así que no se usa."
+	case insideErr == nil && os.IsNotExist(outsideErr):
+		if string(verdict) == "blocked" {
+			return "archivos-red", backend, "La prueba de conexión local quedó bloqueada."
+		}
+		if string(verdict) == "open" {
+			return "archivos", backend, "La prueba pudo conectarse a la red local."
+		}
+		return "archivos", backend, "No se pudo comprobar el bloqueo de red."
+	case outsideErr == nil:
+		return "", backend, "El aislamiento se encendió, pero no impidió escribir fuera de la carpeta de prueba, así que no se usa."
 	}
 	reason := ""
 	if len(results) > 0 {
@@ -227,17 +256,17 @@ func probeIsolation(enginePath, dataDir string, env []string) (available bool, b
 	} else if runErr != nil {
 		reason = lastLine(output)
 	}
-	detail = "Con el aislamiento encendido, los comandos no llegan a ejecutarse en este equipo."
+	detail = "No se pudo verificar que el sistema limite las escrituras de los comandos."
 	switch runtime.GOOS {
 	case "windows":
-		detail += " En Windows, el aislamiento de Zero 0.14 necesita una preparación con permisos de administrador y en las pruebas no llegó a funcionar."
+		detail += " En Windows se prueba la escritura sin exigir permisos de administrador."
 	case "linux":
 		detail += " En Linux suele deberse a que el sistema no deja a los programas sin privilegios crear espacios de nombres (por ejemplo, una regla de AppArmor)."
 	}
 	if reason != "" {
 		detail += " El motor respondió: «" + clip(reason, 260) + "»."
 	}
-	return false, backend, detail
+	return "", backend, detail
 }
 
 // probeReason picks, from a failed command's result, the line that says why.
@@ -250,4 +279,15 @@ func probeReason(result string) string {
 		return strings.TrimPrefix(line, "output: ")
 	}
 	return lastLine(result)
+}
+
+func isolationEnv(env []string, root, data string) []string {
+	if runtime.GOOS != "windows" {
+		return env
+	}
+	env = setEnv(env, "ZERO_PROJECT_TEMP", "1")
+	env = setEnv(env, "ZERO_WINDOWS_SHELL", "cmd")
+	env = setEnv(env, "ZERO_WINDOWS_SANDBOX_HOME", filepath.Join(data, "aislamiento-windows"))
+	env = setEnv(env, "TEMP", root)
+	return setEnv(env, "TMP", root)
 }

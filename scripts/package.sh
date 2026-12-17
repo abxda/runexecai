@@ -47,6 +47,13 @@ build() { # so arquitectura etiqueta extensión
   cp "$ROOT/third_party/zero/LICENSE" "$stage/engine/LICENSE"
   cp "$ZERO_SRC/LEAN.md" "$stage/engine/LEAN.md"
 
+  if [ "$goos" = windows ] && [ -n "${PYTHON_ADAPTER:-}" ]; then
+    local adapter="$stage/engine/python-3.13.15"
+    mkdir -p "$adapter"
+    cp "$PYTHON_ADAPTER/PCbuild/amd64/python.exe" "$PYTHON_ADAPTER/PCbuild/amd64/python313.dll" "$PYTHON_ADAPTER/LICENSE" "$adapter/"
+    echo "Modified CPython 3.13.15 uses ProcessPrng for random bytes on Windows. See scripts/build_python.py." > "$adapter/CHANGES.txt"
+  fi
+
   local gui=""
   [ "$goos" = windows ] && gui="-H windowsgui"
   (cd "$ROOT" && GOOS="$goos" GOARCH="$goarch" go build \

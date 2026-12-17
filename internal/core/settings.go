@@ -25,6 +25,8 @@ const (
 // Settings is what RunExecAi remembers between runs. It lives next to the
 // executable (data/runexecai.json), so the whole folder is portable.
 type Settings struct {
+	SkillMode       string          `json:"habilidadesAutomaticas,omitempty"`
+	SkillThreshold  float64         `json:"umbral,omitempty"`
 	ModelURL        string          `json:"modelURL"`
 	ModelName       string          `json:"modelName"`
 	APIKey          string          `json:"apiKey,omitempty"`
@@ -184,10 +186,11 @@ func ModelIsLocal(rawURL string) bool {
 
 // engineConfig is the part of Zero's config.json that RunExecAi writes.
 type engineConfig struct {
-	ActiveProvider string           `json:"activeProvider"`
-	Providers      []engineProvider `json:"providers"`
-	MaxTurns       int              `json:"maxTurns"`
-	Sandbox        engineSandbox    `json:"sandbox"`
+	Servers        map[string]engineServer `json:"mcpServers,omitempty"`
+	ActiveProvider string                  `json:"activeProvider"`
+	Providers      []engineProvider        `json:"providers"`
+	MaxTurns       int                     `json:"maxTurns"`
+	Sandbox        engineSandbox           `json:"sandbox"`
 }
 
 type engineProvider struct {
@@ -206,10 +209,8 @@ type engineSandbox struct {
 	AdditionalWriteRoots []string `json:"additionalWriteRoots,omitempty"`
 }
 
-// WriteEngineConfig writes Zero's configuration from RunExecAi's settings. The
-// engine's own sandbox is off: on Windows it stops every shell command from
-// running (also in unmodified Zero), so approval in RunExecAi is the control.
-func WriteEngineConfig(configHome string, set Settings, sandbox bool) error {
+// WriteEngineConfig applies the verified sandbox choice.
+func WriteEngineConfig(configHome string, set Settings, sandbox bool, connections ...map[string]engineServer) error {
 	key := strings.TrimSpace(set.APIKey)
 	if key == "" {
 		key = "no-key"
@@ -223,6 +224,9 @@ func WriteEngineConfig(configHome string, set Settings, sandbox bool) error {
 		}},
 		MaxTurns: set.MaxSteps,
 		Sandbox:  engineSandbox{Enabled: sandbox, AdditionalWriteRoots: set.ExtraDirs},
+	}
+	if len(connections) > 0 {
+		cfg.Servers = connections[0]
 	}
 	return writeJSON(filepath.Join(configHome, "zero", "config.json"), cfg)
 }
