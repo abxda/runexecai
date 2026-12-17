@@ -55,3 +55,7 @@ Con el servidor de prueba por entrada y salida estándar, la solicitud rechazada
 La compilación 5238e25 pasó en Linux en GitHub Actions (50108738121). En Windows la prueba del modelo y la interfaz fallaron al pedir 42 a Python. La revisión lean.12 da a cada comando un escritorio privado y conserva la restricción de escritura. Así recuperamos R en las dos copias de prueba, sin añadir el SID de sesión. Python sigue sin arrancar y Git no puede abrir /dev/null. Conservar estas pruebas como requisito para publicar. No instalar ni anunciar filtros de red sin una prueba elevada con varios proyectos.
 
 La prueba con --analysis esperó 60 segundos, procesó cuatro encargos de dos sesiones y registró una propuesta pendiente con 224 tokens simulados. El servidor simulado se ejecutó en 127.0.0.1. Falta probar llama-server con pesos reales. La papelera de habilidades conserva la versión archivada en data/habilidades/papelera.
+
+## Revisión de Excel con lean.13
+
+La [integración de Python en Windows](python-windows.md) resuelve el fallo de arranque observado en las revisiones anteriores para la mochila 3.13.15 x64. En Windows de escritorio pasaron la interfaz y la prueba del libro con el adaptador separado de la mochila. Se mantienen los límites de Git y de la red elevada.

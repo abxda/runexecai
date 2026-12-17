@@ -64,7 +64,13 @@ LO QUE CONVIENE SABER
     y una conexión local. Con «Solo archivos» cuenta con que un comando
     puede usar la red. Sin aislamiento puede escribir con los permisos
     de tu cuenta. En las pruebas de Windows con aislamiento, R devolvió 42.
-    Python y Git fallaron. Consulta el resultado en Permisos.
+    Git sigue fallando con aislamiento. Consulta el resultado en Permisos.
+
+  - Para Excel usa la mochila con Python 3.13.15 de 64 bits y openpyxl.
+    El intérprete compatible usa las bibliotecas de esa mochila. Prueba
+    «Lee las ventas y guarda los totales por mes en un Excel nuevo.
+    Conserva el archivo original». Si un comando deja archivos temporales,
+    verás una carpeta cuyo nombre empieza por .rx-temp-.
   - Lo que encargas y lo que el agente lee viaja al servidor del modelo que
     configures. Si está en tu red, no sale de ella.
   - La búsqueda web viene apagada. Si la enciendes (solo dura la sesión), cada
