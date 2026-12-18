@@ -82,10 +82,20 @@ Sirve en equipos donde el aislamiento no arranca, como Ubuntu con AppArmor:
 
     scripts/mochila-linux/probar-aislada.sh <RunExecAi-…-linux-x64.tar.gz> <Mochila-Linux-x64-1.0.zip> <carpeta de trabajo>
 
-## Antes de publicarla
+## Las fuentes que la acompañan
 
-GCC, binutils, make, Git y glibc tienen licencias GPL o LGPL: quien distribuya
-el ZIP debe ofrecer también sus fuentes. `construir.sh` las deja en
-`<carpeta de trabajo>/descargas` (las de GMP, MPFR, MPC e ISL, en
-`gcc-requisitos`). Las fuentes de glibc y de las cabeceras del núcleo son los
-paquetes fuente que lista `runtime/avisos-licencias/sysroot-paquetes.txt`.
+GCC, binutils, make, Git, glibc, R y buena parte de los paquetes de R tienen
+licencias GPL o LGPL: permiten redistribuir los programas compilados a
+condición de ofrecer su código fuente en el mismo sitio. Por eso la mochila se
+publica junto a tres archivos de fuentes, que arma este guion:
+
+    python3 scripts/mochila-linux/fuentes.py <carpeta de trabajo>
+
+Toma de `descargas` lo que compiló `construir.sh`, baja los paquetes fuente
+de AlmaLinux de los que sale `gcc/sysroot`, las fuentes de R y de CPython, y
+las de cada paquete en la versión instalada. Cada ZIP lleva un
+`PROCEDENCIA.txt` con archivo, huella y origen. PyPI no ofrece distribución de
+fuentes de `faiss-cpu`, `flatbuffers` ni `onnxruntime` (licencias MIT y
+Apache, que no la exigen). Las bibliotecas de terceros que van dentro de los
+binarios de Posit y de las ruedas de PyPI se redistribuyen tal como las
+compilaron esos proyectos.

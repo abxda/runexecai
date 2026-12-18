@@ -98,13 +98,19 @@ python scripts/mochila6.py Mochila-Windows-x64-5.0-sin-VC.zip adapter Mochila-Wi
 
 Lleva las mismas cinco herramientas que la de Windows: Python 3.13.18 con los mismos 86 paquetes y versiones, R 4.6.1 con todos los paquetes de aquella (ggplot2, dplyr, sf y 290 más), Go 1.26.5, Git 2.55.0 y GCC 16.2.0 con C, C++, Fortran y `make`. Funciona en cualquier distribución con glibc 2.28 o posterior (RHEL 8, Debian 10, Ubuntu 20.04 y las que vinieron después) y se instala igual: **Elegir ZIP…** al inicio o en **Ajustes → Mochila de desarrollo**. RunExecAi rechaza una mochila de Windows en Linux y al revés, antes de mover nada.
 
-**Todavía no hay descarga publicada.** Se construye en unos diez minutos con un solo guion, que necesita `podman` o `docker`:
+Descarga la [mochila 1.0 para Linux](https://github.com/abxda/runexecai/releases/download/v0.3.1/Mochila-Linux-x64-1.0.zip) (1,24 GB; 3,3 GB al extraer) y comprueba su huella con [SHA256SUMS-Mochila-Linux-1.0.txt](https://github.com/abxda/runexecai/releases/download/v0.3.1/SHA256SUMS-Mochila-Linux-1.0.txt). **No la descomprimas.**
+
+**Necesita una versión de RunExecAi posterior a la 0.4.0.** La 0.4.0 solo instala mochilas en Windows. Hasta que se publique la siguiente, en Linux hay que compilar el programa desde `main` con `scripts/package.sh`.
+
+Código fuente de lo que contiene, con su procedencia: [GCC, Git y glibc](https://github.com/abxda/runexecai/releases/download/v0.3.1/Fuentes-Linux-1.0-GCC-Git.zip), [R y sus paquetes](https://github.com/abxda/runexecai/releases/download/v0.3.1/Fuentes-Linux-1.0-R.zip) y [Python y sus paquetes](https://github.com/abxda/runexecai/releases/download/v0.3.1/Fuentes-Linux-1.0-Python.zip). No hacen falta para usarla.
+
+También puedes construirla tú en unos diez minutos con un solo guion, que necesita `podman` o `docker`:
 
 ```bash
 scripts/mochila-linux/construir.sh /ruta/de/trabajo
 ```
 
-El resultado es `Mochila-Linux-x64-1.0.zip` (1,24 GB; 3,3 GB al extraer). [De dónde sale cada herramienta, qué decisiones se tomaron y cómo probarla](scripts/mochila-linux/LEEME.md).
+[De dónde sale cada herramienta, qué decisiones se tomaron y cómo probarla](scripts/mochila-linux/LEEME.md).
 
 **Qué debe tener el equipo.** Lo que un escritorio Linux ya trae: certificados raíz, `fontconfig` con alguna tipografía, `libexpat`, `glib` y la orden `which`. No hace falta tener instalados Python, R, Go, Git ni un compilador.
 
