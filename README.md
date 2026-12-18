@@ -100,7 +100,7 @@ Lleva las mismas cinco herramientas que la de Windows: Python 3.13.18 con los mi
 
 Descarga la [mochila 1.0 para Linux](https://github.com/abxda/runexecai/releases/download/v0.3.1/Mochila-Linux-x64-1.0.zip) (1,24 GB; 3,3 GB al extraer) y comprueba su huella con [SHA256SUMS-Mochila-Linux-1.0.txt](https://github.com/abxda/runexecai/releases/download/v0.3.1/SHA256SUMS-Mochila-Linux-1.0.txt). **No la descomprimas.**
 
-**Necesita una versión de RunExecAi posterior a la 0.4.0.** La 0.4.0 solo instala mochilas en Windows. Hasta que se publique la siguiente, en Linux hay que compilar el programa desde `main` con `scripts/package.sh`.
+**Necesita RunExecAi 0.4.1 o posterior.** Las versiones anteriores solo instalan mochilas en Windows.
 
 Código fuente de lo que contiene, con su procedencia: [GCC, Git y glibc](https://github.com/abxda/runexecai/releases/download/v0.3.1/Fuentes-Linux-1.0-GCC-Git.zip), [R y sus paquetes](https://github.com/abxda/runexecai/releases/download/v0.3.1/Fuentes-Linux-1.0-R.zip) y [Python y sus paquetes](https://github.com/abxda/runexecai/releases/download/v0.3.1/Fuentes-Linux-1.0-Python.zip). No hacen falta para usarla.
 
